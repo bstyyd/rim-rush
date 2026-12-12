@@ -1,0 +1,21 @@
+{
+  "name": "rim-rush",
+  "version": "1.0.0",
+  "description": "街球激斗｜横屏篮球格斗网页游戏",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node tests/preview.cjs",
+    "lan": "node tools/lan.cjs --wifi",
+    "test": "node --test tests/combat.cjs tests/lan.cjs && node tools/build-cache.cjs --check",
+    "test:touch": "node tests/mobile.cjs && node tests/insets.cjs && node tests/roster.cjs && node tests/drills.cjs && node tests/offline.cjs",
+    "test:rooms": "node tests/rooms.cjs && node tests/network.cjs && node tests/duel.cjs --lan",
+    "pack": "node tools/build-cache.cjs && node tools/pack.cjs"
+  },
+  "devDependencies": {
+    "peer": "1.0.2",
+    "playwright": "^1.57.0"
+  }
+}

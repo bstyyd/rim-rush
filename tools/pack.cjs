@@ -1,0 +1,24 @@
+// Produce a double-clickable HTML copy. The repository stays easy to edit and deploy.
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const root=path.resolve(__dirname,'..');
+const out=path.resolve(process.argv[2]||path.join(root,'dist','街球激斗.html'));
+if(!out.endsWith('.html')||out===path.join(root,'index.html'))throw Error('Choose a separate .html output');
+const read=name=>fs.readFileSync(path.join(root,name),'utf8').replaceAll('\r\n','\n');
+const base64=name=>fs.readFileSync(path.join(root,name)).toString('base64');
+const inline=name=>'data:image/'+(name.endsWith('svg')?'svg+xml':'webp')+';base64,'+base64(name);
+const sheets=fs.readdirSync(path.join(root,'assets')).filter(f=>f.endsWith('.webp')&&!['skills.webp','ultimate.webp'].includes(f));
+const images=Object.fromEntries(sheets.map(f=>[path.parse(f).name,base64('assets/'+f)]));
+const script=source=>'<script>\n'+source.replace(/<\/script/gi,'<\\/script')+'\n</script>';
+const loader=script('window.rimArt=Object.fromEntries(Object.entries('+JSON.stringify(images)+').map(([k,b])=>[k,URL.createObjectURL(new Blob([Uint8Array.from(atob(b),s=>s.charCodeAt(0))],{type:"image/webp"}))]));');
+const licenses=['peerjs','qrcode'].map(key=>read('vendor/'+key+'.LICENSE')).join('\n');
+const html=read('index.html').replace(/<link rel="(?:preload|manifest|apple-touch-icon)".*\n/g,'')
+ .replace(/(src|href)="(assets\/[^"]+)"/g,(_,a,n)=>a+'="'+inline(n)+'"')
+ .replace(/<link rel="stylesheet" href="(.+?)">/g,(_,n)=>'<style>\n'+read(n).replace('url(assets/court.webp)','none')
+ .replace(/url\((assets\/[^)]+)\)/g,(_,n)=>'url('+inline(n)+')')+'\n</style>')
+ .replace(/<script src="(.+?)"><\/script>/g,(_,n)=>script(read(n)))
+ .replace('</head>',()=>loader+'\n</head>')
+ .replace('</body>',()=>'\n<!--\n'+licenses+'\n-->\n</body>');
+fs.mkdirSync(path.dirname(out),{recursive:true});
+fs.writeFileSync(out,html);
+console.log('Bundled',sheets.length,'sprite and arena files into',(Buffer.byteLength(html)/1048576).toFixed(2),'MiB');
