@@ -48,7 +48,7 @@
   <h1><img src="assets/logo.svg" alt=""><span>街球<em>对决</em></span><small>RIM RUSH</small></h1>
   <nav>
    <button id="settings" data-icon="gear" aria-label="游戏设置"></button>
-   <button id="help" data-icon="book" aria-label="玩法说明">玩法说明</button>
+   <button id="help" data-icon="book" aria-label="操作按键和玩法说明" title="操作按键 (H)">操作按键</button>
    <button id="jukebox" data-icon="note" aria-label="球场音乐"></button>
    <button id="sound" data-icon="sound" aria-label="全部声音开关"></button>
    <button id="full" data-icon="full" aria-label="切换全屏"></button>
@@ -90,10 +90,17 @@
  <div id="delay" hidden></div>
  <button id="pause" aria-label="暂停与退出" data-icon="pause"></button>
  <div id="touch">
-  <div id="joystick" aria-label="移动摇杆"><div id="stick"></div></div>
+  <div id="joystick" aria-label="移动摇杆，推到外圈冲刺"><div id="stick"></div><span id="throttle">外圈冲刺</span></div>
+  <button id="keyHelp" aria-label="查看操作按键">
+   <span class="moveKeys"><kbd>WASD</kbd> / 方向键　移动</span>
+   <span class="speedKeys"><kbd>Shift</kbd> 按住冲刺</span>
+   <span class="shotKeys"><kbd>J</kbd> / 空格　投篮</span>
+   <span class="hintKeys"><kbd>H</kbd> 键位　<kbd>Esc</kbd> 菜单</span>
+  </button>
   <div id="pad"></div>
  </div>
  <div id="tip"></div>
+ <div id="talent" hidden></div>
  <div id="training" hidden></div>
  <div id="signal" hidden></div>
 </section>

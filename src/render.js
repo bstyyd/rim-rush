@@ -168,7 +168,11 @@ const Renderer=(()=>{
     scatter(x,y,25,color,9);ring(x,y,color,99);
     ring(x,y,white,65,11);badge(s,i,e.tag||'抢断',mint,52,true);break;
    case 'board':badge(s,i,e.off?'前场板':'篮板',mint,31);ring(x,y,color,41,14);break;
-   case 'stop':badge(s,i,'卡位',yellow,28);break;
+   case 'stop':badge(s,i,'卡住路线',yellow,31);break;
+   case 'pivot':
+    ring(x,y,'#50efdb',84,15,.24);
+    badge(s,i,e.tag,'#83ffe7',37);break;
+   case 'spent':badge(s,i,'体力不足','#ffa779',37);break;
    case 'safe':badge(s,i,'护球',white,23);break;
    case 'rim':case 'bank':
     net[i]=.71;scatter(x,y,8,yellow,4);break;
@@ -180,6 +184,28 @@ const Renderer=(()=>{
     announce={...e,t:0};paths=[];badges=[];break;
    case 'turn':case 'overtime':announce={...e,t:0};break
   }
+ }
+ // Freeze a silhouette once per afterimage. Replaying the complete arm and
+ // jersey geometry at a different sub-pixel offset each frame is costly,
+ // and can make some accelerated 2D canvases lose their drawing surfaces.
+ const echoes=[];
+ function afterimage(p,frame){
+  if(ghosts.length===5)ghosts.shift();
+  let sprite=echoes.find(img=>!ghosts.some(g=>g.img===img));
+  if(!sprite){
+   sprite=document.createElement('canvas');
+   sprite.width=368;sprite.height=384;
+   echoes.push(sprite)
+  }
+  const pen=sprite.getContext('2d');
+  pen.clearRect(0,0,sprite.width,sprite.height);
+  pen.save();pen.translate(184,336);
+  A.draw(pen,p,frame,faceAt(p.id),false);
+  pen.restore();
+  pen.save();pen.globalCompositeOperation='source-atop';
+  pen.fillStyle=P[p.id].color;pen.globalAlpha=.42;
+  pen.fillRect(0,0,sprite.width,sprite.height);pen.restore();
+  ghosts.push({img:sprite,x:p.x-184,y:sy(p)-336,t:0,n:p.act.form==='phantom'?16:10})
  }
  function advance(s,k){
   clock+=k;vibration*=.83**k;
@@ -209,8 +235,7 @@ const Renderer=(()=>{
    if(lite||Math.floor(a.t)%4||a.kind==='shot'&&(!a.special||a.released)||a.kind==='dunk'&&a.t>a.contact)continue;
    const prev=tails[i][3];
    if(!prev||hypot(p.x-prev.x,sy(p)-113-prev.y)<15)continue;
-   ghosts.push({p:{...p,act:{...a}},t:0,n:a.form==='phantom'?16:10});
-   if(ghosts.length>5)ghosts.shift()
+   afterimage(p,s.visualFrame??s.frame)
   }
  }
  function particlePaint(){
@@ -255,6 +280,37 @@ const Renderer=(()=>{
   c.fillStyle='#0b1028df';c.fill();c.lineWidth=1.6;c.strokeStyle=col;c.stroke();
   type(label,x,y+.4,sz,col,'center',0,.065)
  }
+ function footwork(s,p,x,y,r){
+  const carrying=s.owner===p.side;
+  const seal=s.owner>=0&&!carrying&&H.wall(s,s.p[s.owner]);
+  if(carrying&&p.post||seal){
+   // A low arc shows which shoulder protects the ball or where the lane is
+   // sealed. The outside ring counts down a back-down without covering the ball.
+   const f=seal?p.face:-p.face,col=seal?'#ffd56a':'#63ffed';
+   c.save();c.translate(x,y);c.scale(f,.34);
+   c.beginPath();c.arc(0,0,r+14,-.88,.88);
+   c.strokeStyle='#061332ab';c.lineWidth=12;c.stroke();
+   c.lineWidth=6;c.strokeStyle=col;c.stroke();
+   if(p.post){
+    c.beginPath();c.arc(0,0,r+17,.94,.94+4.38*p.post/180);
+    c.lineWidth=3;c.strokeStyle='#80fff9';c.stroke()
+   }
+   c.restore()
+  }
+  if(!p.sprinting||reduced)return;
+  const vx=p.vx,vy=p.vy*C.skew,mag=hypot(vx,vy);
+  if(mag<.4)return;
+  const v=clamp(hypot(vx,p.vy)/10);
+  const col=p.hot?yellow:p.chase?'#aaddff':'#50efdb';
+  c.save();c.translate(x,y);c.rotate(Math.atan2(vy,vx));c.scale(1,.35);
+  for(let i=0;i<(lite?3:6);i++){
+   const k=(clock*.104+i*.381)%1,dy=(i%2?1:-1)*(21+i*6);
+   const back=-(r*.38+55*k);
+   c.globalAlpha=bell(k)*.85;
+   poly([back,dy-4,back,dy+4,back-92*v,dy],i===1||i===4?white:col);
+  }
+  c.restore()
+ }
  function groundMark(s,p,seat){
   const i=p.side,x=p.x,y=floor(p),j=s.owner===i,us=seat===i;
   const team=sides[i],col=p.hot?yellow:team;
@@ -265,6 +321,7 @@ const Renderer=(()=>{
    c.save();c.translate(x,y);c.scale(1,.39);light(0,0,117,P[p.id].color,.45);c.restore()
   }
   oval(x,y+3,r,13,col+'27',col+(us?'ee':'9e'),us?3.7:2.4);
+  if(s.phase==='play'&&s.mode!=='rack')footwork(s,p,x,y+3,r);
   if(us||j){
    c.save();c.translate(x,y+3);c.scale(1,.247);
    c.beginPath();c.arc(0,0,r+8,.29,2.93);c.strokeStyle=us?'#fffdf4':col;c.lineWidth=5;c.stroke();
@@ -342,9 +399,9 @@ const Renderer=(()=>{
     poly([-8,size*.56,8,size*.56,0,size*.96],tint,ink,1.5);c.restore()
    }
    if(j&&own&&s.mode!=='rack'&&!meter&&(!a||a.kind==='dash')){
-    const info=H.rating(s,p),text=H.canDunk(p)?'可扣':info.close?'上篮':info.worth+' 分';
-    const shade=info.shade;
-    const col=shade>.5?'#ff9f5a':H.canDunk(p)?yellow:info.d>720?'#ffc385':mint;
+    const info=H.rating(s,p),blocked=H.wall(s,p),dunk=H.canDunk(p)&&!blocked;
+    const text=p.post?'背身':blocked?'受阻':dunk?'可扣':info.close?'上篮':info.worth+' 分';
+    const col=p.post?'#70ffde':blocked||info.shade>.5?'#ff9f5a':dunk?yellow:info.d>720?'#ffc385':mint;
     const yy=clamp(floor(p)+41,roof,view.y+view.h*.92);
     pin(x,yy,col,text,size*.86)
    }
@@ -432,10 +489,9 @@ const Renderer=(()=>{
   }
   for(const i of order)if(H.active(s,i))groundMark(s,s.p[i],seat);
   for(const g of ghosts){
-   c.save();c.globalAlpha=.22*(1-g.t/g.n);
-   c.translate(g.p.x,sy(g.p));A.draw(c,g.p,s.frame-g.t,faceAt(g.p.id),false);c.restore()
+   c.globalAlpha=.29*(1-g.t/g.n);c.drawImage(g.img,g.x,g.y)
   }
-  ballPath(s);
+  c.globalAlpha=1;ballPath(s);
   for(const i of order)if(H.active(s,i))drawPlayer(s,s.p[i],seat);
   if(s.owner===-1&&b.mode!=='dead')A.ball(c,b.x,sy(b),C.ball,b.spin);
   for(let i=0;i<2;i++)venue.hoop(s,i,true,net[i],view);

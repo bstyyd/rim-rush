@@ -27,7 +27,8 @@
   if(!raw||typeof raw!=='object')return out;
   const axis=t=>number(t)?max(-1,min(1,t)):0;
   out.x=axis(raw.x);out.y=axis(raw.y);
-  if(whole(raw.tap,31)&&raw.tap)out.tap=raw.tap;
+  if(raw.sprint===true)out.sprint=true;
+  if(whole(raw.tap,63)&&raw.tap)out.tap=raw.tap;
   for(const k of buttons)if(raw[k]===true)out[k]=true;
   if(raw.up)for(const k of ['shoot','skill']){
    const v=raw.up[k];
@@ -62,6 +63,8 @@
    if(!q||!st||q.id!==ids[i]||q.side!==i||!position(q)||!flat(q)||![-1,1].includes(q.face)||
       !Array.isArray(cd)||cd.length!==5||!cd.every(n=>whole(n,2000))||
       ![q.energy,q.hot,q.jumpCd,q.drib,q.cycle,q.drive,q.vx,q.vy].every(number)||
+      !number(q.stamina)||q.stamina<0||q.stamina>100||!whole(q.rest,100)||!whole(q.chase,9)||
+      !whole(q.trait,100)||!whole(q.brake,90)||!whole(q.post,180)||!whole(q.postCd,90)||!whole(q.stance,60)||typeof q.tired!=='boolean'||typeof q.sprinting!=='boolean'||
       st.points!==v.score[i]||buffer!=null&&(!flat(buffer)||!buttons.includes(buffer.key)))return null;
    if(act!=null){
     const {origin,...fields}=act;

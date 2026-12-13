@@ -53,6 +53,8 @@
   venue=stage;
   const pad=460,tw=C.width+pad*2,th=411,ratio=1.5;
   texture=create(tw*ratio,th*ratio);
+  // Mobile browsers can lose cached drawing surfaces independently of the court.
+  texture.addEventListener('contextlost',e=>{if(texture===e.target)texture=null});
   const c=texture.getContext('2d'),{line,poly,oval,light,type}=drawTools(c);
   c.scale(ratio,ratio);c.translate(pad,-back+15);
   const [dark,mid,a,b,edge]=palette[stage];
@@ -246,6 +248,7 @@
      const pen=image.getContext('2d');
      pen.scale(unit,unit);pen.translate(bx,by);
      drawBasket(pen,s,i,frontPass,0);
+     image.addEventListener('contextlost',e=>{if(baskets.get(key)===e.target)baskets.delete(key)});
      baskets.set(key,image)
     }
     c.drawImage(image,-bx,-by,w,h)

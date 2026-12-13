@@ -26,6 +26,12 @@ const url=process.env.GAME_URL||pathToFileURL(path.resolve(__dirname,'../index.h
     if(sel.includes('#pause')){
      const score=document.querySelector('#score').getBoundingClientRect();
      const pause=document.querySelector('#pause').getBoundingClientRect();
+     const lab=document.querySelector('#lab')?.getBoundingClientRect();
+     if(lab)for(const el of document.querySelectorAll('.team.right,#training button')){
+      const rect=el.getBoundingClientRect();
+      if(Math.min(lab.right,rect.right)-Math.max(lab.left,rect.left)>1&&
+         Math.min(lab.bottom,rect.bottom)-Math.max(lab.top,rect.top)>1)data.push('practice overlap '+(el.id||el.className))
+     }
      for(const box of [score,...Array.from(document.querySelectorAll('.team'),el=>el.getBoundingClientRect())]){
       if(Math.min(box.right,pause.right)-Math.max(box.left,pause.left)>1&&
          Math.min(box.bottom,pause.bottom)-Math.max(box.top,pause.top)>1)data.push('pause overlap')

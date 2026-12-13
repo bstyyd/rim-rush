@@ -81,7 +81,18 @@ const paths={
  atk:'M2 12a10 10 0 1020 0 10 10 0 10-20 0M6 4l13 15M4 19 20 6M2 8q9 3 12-6M10 22q3-9 12-6',
  copy:'M8 8h12v13H8zM4 16H3V3h12v1'
 };
-const icon=k=>'<svg viewBox="0 0 24 24" fill="'+(['play','bolt'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(k==='pause'?4:2)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
+const postMark='<svg viewBox="0 0 100 100" aria-hidden="true">'+
+ '<defs><linearGradient id="armor" x1="0" y1="0" x2=".8" y2=".95"><stop stop-color="#fff7b8"/><stop offset=".3" stop-color="#ffce75"/><stop offset=".55" stop-color="#faf3c6"/><stop offset=".77" stop-color="#e09e44"/><stop offset="1" stop-color="#fff3ae"/></linearGradient>'+
+ '<radialGradient id="leather" cx=".29" cy=".24" r=".79"><stop stop-color="#ffec89"/><stop offset=".35" stop-color="#ff9228"/><stop offset=".81" stop-color="#ed430e"/><stop offset="1" stop-color="#961719"/></radialGradient></defs>'+
+ '<path fill="#21efc8" opacity=".76" d="M0 61 24 50 7 41 21 44 5 22 36 38 30 14 57 44 95 20 74 47 94 39 71 62 97 55 72 70 77 89 50 78 21 92 26 66Z"/>'+
+ '<path d="M50 9 88 23Q88 69 50 90 12 69 12 23Z" fill="#051e34" stroke="#14112d" stroke-width="9"/>'+
+ '<path d="M50 9 88 23Q88 69 50 90 12 69 12 23Z" fill="#0f8989" stroke="url(#armor)" stroke-width="5"/>'+
+ '<path fill="#064459" d="M50 15 81 27Q81 62 50 83Z"/>'+
+ '<circle cx="50" cy="46" r="25" fill="url(#leather)" stroke="#2e111d" stroke-width="3"/>'+
+ '<g fill="none" stroke="#4e1721" stroke-width="3.4"><path d="M25 49Q51 38 70 31M40 23Q44 47 60 69M28 35Q45 36 39 68M56 22Q49 55 75 51"/></g>'+
+ '<path fill="none" d="M19 65Q38 84 72 55" stroke="#feffe5" stroke-width="3"/><path fill="#fffbc5" d="m61 59 17-11-5 21-4-8Z"/>'+
+ '<path fill="#fff" d="m24 11 2 8 10 3-9 2-4 10-2-10-8-3 8-1Z"/></svg>';
+const icon=k=>k==='post'?postMark:'<svg viewBox="0 0 24 24" fill="'+(['play','bolt'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(k==='pause'?4:2)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
 document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)));
 function paintScene(){
  const el=$('#rays'),w=el.width=Math.round(el.clientWidth*1.4),h=el.height=Math.round(el.clientHeight*1.4),g=el.getContext('2d');

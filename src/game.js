@@ -5,7 +5,13 @@ let errors=null,clockAlert=0;
 const controls=Controls.install({
  game,joystick,pad:$('#pad'),
  ready:()=>playing&&!paused&&!ended&&!modal.open,
- enabled:key=>state?.mode!=='rack'||key==='shoot',
+ enabled:key=>(state?.mode!=='rack'||key==='shoot')&&(key!=='post'||state?.owner===seat),
+ help:()=>{
+  if(ended)return false;
+  if(modal.open&&$('#guide')){$('#ok').click();return true}
+  if(modal.open&&!$('#resume'))return false;
+  explain();return true
+ },
  escape:()=>{
   if(!playing||ended||modal.open)return false;
   pauseMenu();return true
@@ -43,6 +49,17 @@ function train(opts){
  previous=errors=null;
  HUD.practiceLabel();Renderer.clearFX();sound('tap')
 }
+function lessonMenu(){
+ if(!playing||state.mode!=='gym'||linked||ended||modal.open)return;
+ controls.reset();paused=true;
+ popup('专项训练','<div id="lessonGrid">'+lessons.slice(1).map(([name,hint],i)=>
+  '<button data-lesson="'+(i+1)+'" aria-pressed="'+(gymOptions.lesson===i+1)+'"><b>'+name+'</b><span>'+hint+'</span></button>').join('')+
+  '</div><div class="buttons"><button class="secondary" data-lesson="0">自由练习</button><button class="primary" id="backCourt">继续练习</button></div>',resume);
+ for(const button of document.querySelectorAll('[data-lesson]'))button.onclick=()=>{
+  train({lesson:Number(button.dataset.lesson)});resume()
+ };
+ wire('#backCourt',resume)
+}
 function gameEvent(e){
  const who=e.side===seat;
  switch(e.type){
@@ -53,7 +70,7 @@ function gameEvent(e){
    break;
   case 'board':case 'loose':sound('catch');if(who)pulse(13);break;
   case 'swipe':case 'leap':case 'takeoff':sound('swing');break;
-  case 'drive':case 'fake':sound('evade');if(who)pulse(9);break;
+  case 'pivot':case 'drive':case 'fake':sound('evade');if(who)pulse(9);break;
   case 'heat':sound('ult');if(who)pulse(26);break;
   case 'special':sound('cast');break;
   case 'block':case 'steal':sound('block');pulse(27);break;
@@ -127,22 +144,23 @@ function pauseMenu(){
   '<p class="mySkill"><strong>'+me.off.label+'</strong>　'+me.off.description+'<br><strong>'+me.def.label+'</strong>　'+me.def.description+'</p>';
  popup(linked?'好友对决':gym?'练习场':rack?'三分挑战':'已暂停',
   (linked?'<p>'+scoreline()+'　'+latencyText()+'　联机仍在继续，退出将结束双方对局。</p>':'')+extra+settingsRow()+
-  '<div class="buttons"><button class="primary" id="resume">继续游戏</button><button class="secondary" id="quit">'+(linked?'退出房间':'返回选人')+'</button></div>',resume);
+  '<div class="buttons"><button class="primary" id="resume">继续游戏</button><button class="secondary" id="how">操作按键</button><button class="secondary" id="quit">'+(linked?'退出房间':'返回选人')+'</button></div>',resume);
  feedbackMenu();
  if(gym){
-  document.querySelectorAll('[data-spot]').forEach((b,i)=>b.onclick=()=>{train({spot:i});resume()});
+  document.querySelectorAll('[data-spot]').forEach((b,i)=>b.onclick=()=>{train({spot:i,lesson:0});resume()});
   const free=$('#free');
   free.textContent=gymOptions.free?'自动回球':'抢篮板';
-  free.onclick=()=>{train({free:!gymOptions.free});resume();toast(gymOptions.free?'已开启自由抢板':'单人投失后自动回球')};
+  free.onclick=()=>{train({free:!gymOptions.free,lesson:0});resume();toast(gymOptions.free?'已开启自由抢板':'单人投失后自动回球')};
   wire('#newStats',()=>start())
  }
- wire('#resume',resume);wire('#quit',()=>linked?leaveRoom():home())
+ wire('#how',explain);wire('#resume',resume);wire('#quit',()=>linked?leaveRoom():home())
 }
 function resume(){paused=false;hide();controls.reset();if(!linked){lastTime=performance.now();accum=0}}
 $('#pause').onpointerup=e=>{
  if(e.pointerType==='touch'&&!modal.open){e.preventDefault();pauseMenu()}
 };
 wire('#pause',pauseMenu);
+wire('#keyHelp',()=>{if(playing&&!ended&&!modal.open)explain()});
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){
   window.Sfx?.backing?.(false);

@@ -104,7 +104,7 @@
   const fast=p.turn>0;
   switch(id){
    case 12:if(!three){shade*=.69;if(close)raw+=6}break;
-   case 13:if(three){extraRange+=148;if(skill)raw+=4}break;
+   case 13:if(three){extraRange+=148;if(skill||a.braked)raw+=4}break;
    case 14:if(close||planted&&mid)shade*=.73;break;
    case 15:if(close)raw+=7;break;
    case 16:if(fast&&mid)raw+=11;break;
@@ -117,7 +117,7 @@
    case 26:if(!close)shade*=.61;break;
    case 28:if(s.shotClock>=420)raw+=9;break;
    case 29:if(!three&&fast)raw+=9;break;
-   case 30:if(mid&&(fast||planted))raw+=10;break;
+   case 30:if(mid&&(fast||planted||a.braked))raw+=10;break;
    case 31:if(skill&&a.motion==='finish')shade*=.61;break;
    case 33:raw+=min(3,s.stats[side].streak)*(hot?8:5);break;
    case 34:if(close)shade*=.47;break;
@@ -136,6 +136,57 @@
   }
   return {raw,shade,extraRange}
  }
+ // Light the passive on an actual opportunity. A name alone is not an activation.
+ // Each row corresponds to a handling, shot or coverage rule in the simulation.
+ function spotlight(s,p){
+  if(s.mode==='rack')return false;
+  const a=p.act,id=p.id,kind=a?.kind,own=s.owner===p.side,shot=kind==='shot'&&!a.released;
+  const three=shot&&Motion.value(p)===3,close=shot&&dist(p,C.rim[p.side],0,2.14)<=205;
+  const mid=shot&&!three&&!close,dash=kind==='dash',jump=kind==='block',board=kind==='board';
+  const lead=s.score[p.side]-s.score[1-p.side];
+  const tight=abs(lead)<=2&&(s.time<1220||max(...s.score)>=7);
+  const cutting=s.p[1-p.side].act?.kind==='steal';
+  switch(id){
+   case 0:case 10:case 20:return own&&p.burst>0&&p.drive>.6&&!p.post;
+   case 1:return mid;
+   case 2:return three&&(p.fresh>0||a.planted);
+   case 3:return mid;
+   case 4:return kind==='steal'||kind==='dunk'&&a.form==='windmill';
+   case 5:return dash&&a.form==='snake'||shot&&p.turn>0&&!three;
+   case 6:return jump||board||kind==='dunk'&&a.putback;
+   case 7:return three&&abs(p.y)>=172;
+   case 8:return p.post>0||shot&&(a.style==='hesitate'||tight||cutting);
+   case 9:return board;
+   case 11:return mid||shot&&tight;
+   case 12:return shot&&!three;
+   case 13:return three&&(dist(p,C.rim[p.side],0,2.14)>565||a.braked);
+   case 14:return close||mid&&a.planted||jump;
+   case 15:return p.post>0||p.stance>=8||kind==='dunk';
+   case 16:return dash&&a.form!=='rim'||mid&&p.turn>0;
+   case 17:return shot&&lead<0;
+   case 18:return mid||shot&&a.style==='reap';
+   case 19:return three&&p.retreat>0||dash&&a.backward;
+   case 21:return shot&&(a.planted||tight);
+   case 22:return p.stance>4&&p.drive>.24||p.burst>0;
+   case 23:return board||jump||kind==='dunk'&&a.putback;
+   case 24:return p.post>0||dash&&a.form==='spin'||shot&&(close||a.special);
+   case 25:return mid&&abs(p.y)>46||shot&&a.style==='glass';
+   case 26:return shot&&!close;
+   case 27:return kind==='dunk';
+   case 28:return own&&s.shotClock>=420&&(p.drive>.5||shot);
+   case 29:return jump||close&&p.turn>0;
+   case 30:return mid&&(p.turn>0||a.planted||a.braked)||own&&cutting;
+   case 31:return dash||p.turn>0&&kind==='dunk'||shot&&a.special;
+   case 32:return p.burst>0&&p.drive>.5||dash&&a.finish;
+   case 33:return shot&&s.stats[p.side].streak>0;
+   case 34:return dash&&!a.finish||close;
+   case 35:return p.stance>=7||own&&cutting;
+   case 36:return dash||kind==='dunk';
+   case 37:return close;
+   case 38:return three&&p.retreat>0||dash&&a.backward;
+   default:return false
+  }
+ }
  const shootingSkills=Object.keys(jumps);
- globalThis.Signatures=Object.freeze({jumps,slams,defense,blockStyle,shootingSkills,shooting,lateral,progress,ability})
+ globalThis.Signatures=Object.freeze({jumps,slams,defense,blockStyle,shootingSkills,shooting,lateral,progress,ability,spotlight})
 })();

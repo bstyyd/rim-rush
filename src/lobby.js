@@ -113,23 +113,45 @@ function moves(id,side=editSide){
   if(choices[0]!==id)choices=[id,choices[0]];
   editSide=0;difficulty=3;
   gymOptions.spot=Signatures.slams[p.off.style]?2:([14,20,24,31,34].includes(id)?3:p.three>=91?0:1);
-  gymOptions.partner=0;hide();landscape();start()
+  gymOptions.partner=0;gymOptions.lesson=0;hide();landscape();start()
  });
  preview(id)
 }
 function explain(){
- const tips=[
-  ['控球','左手摇杆移动，右手按住投篮，白线进入绿区后松手。轻点也会自动投，空位更准。'],
-  ['进攻','变向拉开空间。起跳前按变向可收球虚晃。冲筐会向篮下突破，距离足够时自动扣篮或上篮。'],
-  ['防守','按住盯防跟紧对手，低位运球时抢断。对手收球后起跳盖帽，太早会被晃开。'],
-  ['争板','球弹框后按住卡板接近落点，点篮板起跳摘球。进攻方在篮下点补扣，抢到就直接攻框。'],
-  ['招牌','招牌键随球权切换攻防技能，两侧冷却独立。跳投类技能也可按住精投。能量满时按热手强化 9 秒。'],
-  ['规则','弧外 3 分，弧内 2 分，14 秒进攻。先得 11 分或 90 秒结束时领先的一方获胜。平分时加赛一球。']
+ const match=playing&&!ended;
+ if(match){controls.reset();paused=!linked}
+ const done=match?resume:hide;
+ const k=(key,word)=>'<kbd>'+key+'</kbd> '+word;
+ const rows=[
+  ['WASD','移动 · Shift 冲刺','方向键也能移动。按住 Shift 或摇杆推到外圈冲刺，停冲后自动回气。'],
+  ['J','投篮 / 盖帽','也可用空格。按住投篮，进入绿区时松手。防守等收球再起跳，落后可冲刺追帽。'],
+  ['K','变向 / 盯防','贴身点按可摆脱，起跳前点按可虚晃。防守按住自动跟防，站稳能挡直线突破。'],
+  ['L','背身护球','点一次背身，再点退出。朝篮下推进，K 转身过人，J 翻身跳投。强壮球员近筐可勾手。'],
+  ['U','冲筐 / 抢断','体力够、路线空时能扣篮。防守要等球运到身前、接近地板再掏。抢空后收手较慢。'],
+  ['I','招牌动作','随球权切换进攻和防守招牌，冷却各自计算。跳投类招牌也可以按住精投。'],
+  ['O','热手','金色能量攒满后开启 9 秒。青色冲刺条独立，见底后回到刻度处才能再冲刺。'],
+  ['K + J','篮板','球离手后按住 K 卡位，点 J 起跳摘板。进攻方靠近篮下可点 U 抢板补扣。']
  ];
- popup('操作指南','<div id="guide">'+tips.map(([n,t])=>'<div><b>'+n+'</b><p>'+t+'</p></div>').join('')+'</div>'+
-  '<p class="keys">WASD / 方向键 移动　J / 空格 投篮或起跳　K 变向或盯防　U 冲筐或抢断　I 招牌　O 热手</p>'+
-  '<div class="buttons">'+(!linked?'<button id="tryNow" class="primary">去练习场</button>':'')+'<button id="ok" class="secondary">知道了</button></div>');
- wire('#ok',hide);if(!linked)wire('#tryNow',()=>{hide();difficulty=3;landscape();start()})
+ const title=match&&linked?'按键 · 联机中':'操作按键';
+ const rack=match&&state.mode==='rack';
+ const item=([key,n,t])=>'<div><b>'+k(key,n)+'</b><p>'+t+'</p></div>';
+ const me=roster[choices[seat]];
+ const rules=rack?'三分挑战不用移动。每点 5 球，花球 2 分，60 秒挑战满分 30 分。':
+  '先得 11 分或 90 秒结束时领先即胜。每次进攻 14 秒，平分加赛一球。';
+ const extra=!rack?'<p class="nowSkill"><strong>'+me.name+' · '+me.passive+'</strong>　'+me.tip+'</p>':'';
+ const tabs=rack?'':'<nav id="guideTabs" aria-label="指南分类">'+['移动与背打','技能与篮板','赛制与天赋'].map((n,i)=>
+  '<button data-guide="'+i+'" aria-pressed="'+(i===0)+'">'+n+'</button>').join('')+'</nav>';
+ popup(title,tabs+'<div id="guide" data-view="0">'+(rack?[['J / 空格','投篮','按住投篮，白线进入绿区时松手。轻点会自动出手。']]:rows).map(item).join('')+'</div>'+extra+
+  '<p class="keys">'+k('H','按键说明')+'　'+k('Esc',linked?'房间菜单':'暂停')+'　'+rules+'</p>'+
+  '<div class="buttons">'+(!match&&!linked?'<button id="tryNow" class="primary">去练习场</button>':'')+'<button id="ok" class="'+(match?'primary':'secondary')+'">'+(match?'继续游戏':'知道了')+'</button></div>',done);
+ document.querySelectorAll('[data-guide]').forEach(tab=>tab.onclick=()=>{
+  const page=tab.dataset.guide;
+  $('#guide').dataset.view=page;
+  document.querySelectorAll('[data-guide]').forEach(t=>t.setAttribute('aria-pressed',String(t===tab)));
+  modal.scrollTop=0
+ });
+ wire('#ok',done);
+ if(!match&&!linked)wire('#tryNow',()=>{hide();difficulty=3;landscape();start()})
 }
 function paintBackdrop(){
  const id=stage;
@@ -373,7 +395,7 @@ function updateOfflineLabel(){
  label.textContent=offlineNote;label.disabled=!offlineAction;label.onclick=offlineAction
 }
 function settingsMenu(){
- popup('游戏设置',settingsRow()+'<p>左侧空白处也能拉出摇杆。自动画质不改变操作和判定速度。<br>v2.1.2　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
+ popup('游戏设置',settingsRow()+'<p>左侧空白处也能拉出摇杆。自动画质不改变操作和判定速度。<br>v2.2.0　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
  feedbackMenu();updateOfflineLabel();wire('#doneSettings',hide)
 }
 wire('#settings',settingsMenu);
@@ -391,7 +413,14 @@ const modes=[
  ['练习场','不限时，换点位练投篮、扣篮或盖帽。']
 ];
 const training=()=>!linked&&difficulty===3;
-const gymOptions={spot:0,partner:0,free:false};
+const gymOptions={spot:0,partner:0,free:false,lesson:0};
+const lessons=[
+ ['自由练习','选择点位和陪练，自由练习出手。'],
+ ['摆脱抢断','对手伸手时背身护球，或用变向拉开距离。'],
+ ['背身得分','背身推向篮筐，翻身出手，或转身过人再得分。'],
+ ['冲刺追帽','从后方追向左筐，对手收球后起跳封盖。'],
+ ['干扰三分','按住盯防缩短距离，在出手时形成强干扰或盖帽。']
+];
 function levelMenu(){
  popup('单人模式','<div class="modes">'+modes.map(([name,hint],i)=>
   '<button data-level="'+i+'" aria-pressed="'+(difficulty===i)+'"><b>'+name+'</b><span>'+hint+'</span></button>').join('')+'</div>');

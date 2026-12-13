@@ -30,8 +30,8 @@
  function running(a,p,u,carry,guard){
   const s=p.cycle||0,w=p.drive||0;
   const absV=clamp(w),fwd=p.vx*p.face,dir=fwd<-.2?-1:1;
-  const amp=absV*(guard?31:49)*u.stride;
-  const lift=absV*(guard?13:38);
+  const amp=absV*(p.sprinting?guard?42:57:guard?31:49)*u.stride;
+  const lift=absV*(p.sprinting?guard?23:43:guard?13:38);
   const foot=(q,l)=>[
    l*10+sin(q)*amp*dir,11+max(0,cos(q))*lift,.02+max(0,cos(q))*.68*absV*dir
   ];
@@ -51,7 +51,7 @@
   const bounce=1-(1-k)*(1-k);
   const behind=u.footwork==='post',long=u.footwork==='long';
   const height=(behind?89:long?100:[16,30,34].includes(p.id)?78:94)-speed*12;
-  const x=-48+speed*68+sin(t*.14+p.id)*4+sin(phase*PI)*6;
+  const x=-48+speed*(p.sprinting?85:68)+sin(t*.14+p.id)*4+sin(phase*PI)*6;
   const z=C.ball/u.height+bounce*(height-C.ball/u.height);
   setBall(a,[x,z]);
   a.near=[x-mix(5,0,bounce),max(77,z+13)+sin(phase*2*PI)*6];
@@ -60,6 +60,23 @@
   a.far[0]+=behind?2:4;a.far[1]+=behind?-14:-7+8*sin(t*.095+p.side);
   a.hip[1]-=2.3*(1-bounce);a.lean+=.035*(1-bounce);a.yaw-=.12;
   if(behind||u.footwork==='slither'){a.lean+=.044;a.hip[1]-=4}
+ }
+ // Wide anchored hips, the off hand frames the defender. Keep the live ball
+ // low on the side of the body opposite the defender during a back-down.
+ function protect(a,p,u){
+  const phase=p.drib,ground=sin(phase*PI),push=sin(p.cycle),weight=sin(phase*2*PI);
+  const f=clamp((180-p.post+1)/7),w=ease(f);
+  const x=52+6*ground+push*p.drive*7;
+  const z=C.ball/u.height+(82-C.ball/u.height)*(1-4*min(phase,1-phase)**2);
+  a.hip[1]-=w*(12+5*ground);a.hip[0]-=w*9;
+  a.lean=mix(a.lean,.11+.065*weight,w);a.yaw=mix(a.yaw,-.81-.12*push,w);
+  a.tilt=-.14*w;
+  a.back[0]-=w*(20+push*6);a.front[0]+=w*11;
+  const to=lerp([-a.ball[0],a.ball[1]],[x,z],w);
+  setBall(a,to);
+  a.near=[to[0]-4,max(61,z+14)+weight*4];
+  a.far=lerp(a.far,[-63-7*ground,123+push*7],w);
+  a.open=1
  }
  function handle(a,p,act,b){
   const t=clamp(act.t/act.n),r=bell(t);
@@ -70,12 +87,17 @@
    a.near[1]-=16;
    return
   }
-  const cross=s==='cross'||s==='snake';
+  const cross=s==='cross'||s==='snake'||act.escape;
   const rush=act.strong;
   a.lean+=(rush?.25:cross?.20:.14)*r;
   a.hip[1]-=(cross?23:12)*r;
   a.hip[0]+=7*r;
   a.yaw=.55*sin(t*2*PI);
+  if(s==='spin'){
+   a.yaw=-.96*cos(t*PI*1.29);
+   a.tilt=-.13*r;a.lean-=.15*r;
+   a.back[0]+=38*r;a.front[1]+=20*r
+  }
   if(s==='crush'){a.yaw=-.93*r;a.lean=-.28*r}
   if(s==='flashdrive'||s==='greek')a.yaw=.92*sin(t*2*PI);
   a.back[0]-=17*r;a.front[0]+=19*r;
@@ -278,7 +300,7 @@
    if(!carry){a.near=[-47+6*breath,92+5*breath];a.far=[57+4*breath,99+6*breath];a.tilt=-.052}
   }
   running(a,p,u,carry,guard);
-  if(carry)dribbling(a,p,u,frame);
+  if(carry){dribbling(a,p,u,frame);if(p.post&&!a0)protect(a,p,u)}
   if(a0){
    const d=a0,t=clamp(d.t/d.n),k=bell(t);
    if(['dash','fake'].includes(d.kind)&&carry)handle(a,p,d,k);
@@ -286,9 +308,10 @@
    if(d.kind==='dunk')dunkPose(a,p,d);
    if(d.kind==='block'||d.kind==='board')defensePose(a,p,d);
    if(d.kind==='steal'||d.kind==='deny'){
-    a.hip[1]-=9*k;a.lean+=.38*k;a.yaw=.52*k;
-    a.near=lerp(a.near,[104,85],k);a.far=lerp(a.far,[99,129],k);
-    a.front[0]+=22*k;a.open=1
+    const reach=sin(PI*clamp(t/.79));
+    a.hip[1]-=12*reach;a.lean+=.38*reach;a.yaw=.52*reach;
+    a.near=lerp(a.near,[99,77],reach);a.far=lerp(a.far,[80,129],reach);
+    a.front[0]+=23*reach;a.open=1
    }
    if(d.kind==='catch'){
     const down=ease(t);

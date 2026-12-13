@@ -54,13 +54,13 @@ async function run(){
    }
   });
   const initial=await a.evaluate(()=>({x:state.p[1].x,period:state.period}));
-  await b.keyboard.down('a');
+  await b.keyboard.down('Shift');await b.keyboard.down('a');
   await b.waitForFunction(()=>window.earlyStep);
   // Wait for measured displacement at the host too. A prediction may be a
   // few pixels ahead. A hard-coded X target could also pass on the next serve.
   await b.waitForFunction(()=>state.p[1].x<window.startX-22);
   await a.waitForFunction(v=>state.period===v.period&&state.p[1].x<v.x-24,initial,{timeout:5200});
-  await b.keyboard.up('a');
+  await b.keyboard.up('a');await b.keyboard.up('Shift');
   await b.evaluate(()=>window.stopAt=link.seq+2);
   await b.waitForFunction(()=>link.ack>=window.stopAt);
   await both(pg=>pg.waitForFunction(v=>state.period===v.period&&state.owner===0&&
@@ -68,6 +68,15 @@ async function run(){
   await b.waitForFunction(()=>Math.abs(window.seenX-state.p[1].x)<.2);
   assert.equal(await a.evaluate(()=>state.p[1].x),await b.evaluate(()=>state.p[1].x));
   console.log('Local movement was visible before the authoritative update and converged after release.');
+  await both(pg=>pg.waitForFunction(()=>state.p[1].stamina<100&&!state.p[1].sprinting));
+  await a.tap('#post');
+  await b.waitForFunction(()=>link.origin.p[0].post>0);
+  await a.tap('#post');await b.waitForFunction(()=>link.origin.p[0].post===0);
+  assert.equal(await b.evaluate(()=>link.origin.p[0].face),1);
+  await b.keyboard.press('h');await b.waitForFunction(()=>modal.open&&!!$('#guide')&&!paused);
+  const before=await b.evaluate(()=>link.origin.frame);
+  await b.waitForFunction(x=>link.origin.frame>x+5,before);await b.keyboard.press('h');
+  console.log('Guest sprint, host post toggle and non-pausing online guide confirmed.');
   await a.tap('#skill');
   await both(pg=>pg.waitForFunction(()=>state.score[0]===2&&state.owner===1));
   // Watch the actual guest button duration survive both legs of the delay.

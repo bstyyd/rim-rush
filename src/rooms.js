@@ -3,6 +3,8 @@
   'use strict';
   const namespace = 'rimrush-hoops-v2-';
   const label = 'rimrush-game-v2';
+  const revision = 22;
+  const mismatch = '游戏版本不同，请双方刷新或更新游戏文件后重新开房';
   const offline = '连不上房间服务，请检查网络后重试';
   const timeout = '两端无法建立连接，请切换网络或连接同一 Wi-Fi 后重试';
   const lost = '对手已离开或连接中断，请重新开房';
@@ -85,7 +87,7 @@
       conn.on('error', discard);
       conn.on('close', discard);
       conn.on('open', () => {
-        if (!done && !host) conn.send(['hello', number]);
+        if (!done && !host) conn.send(['hello', number, revision]);
       });
       conn.on('data', packet => {
         if (done || !Array.isArray(packet)) return;
@@ -97,17 +99,24 @@
         }
         if (!pending.has(conn)) return;
         if (host && type === 'hello' && value === number) {
-          if (active) {
+          if (packet[2] !== revision) {
+            conn.send(['update']);
+            discard();
+            setTimeout(() => conn.close(), 800);
+          } else if (active) {
             conn.send(['full']);
             discard();
             setTimeout(() => conn.close(), 800);
           } else {
             // The channel is ordered, so the welcome always precedes the first game frame.
-            conn.send(['welcome', number]);
+            conn.send(['welcome', number, revision]);
             ready(conn);
           }
         } else if (!host && type === 'welcome' && value === number) {
+          if (packet[2] !== revision) return stop(mismatch);
           ready(conn);
+        } else if (!host && type === 'update') {
+          stop(mismatch);
         } else if (!host && type === 'full') {
           stop('房间已满，请换一个房间号');
         }

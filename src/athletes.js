@@ -321,6 +321,7 @@
     ctx.fillRect(-40,-82,80,90);
     ctx.fillStyle=u.dark?'#e0e7ff23':'#4d426123';
     for(let k=0;k<24;k++)for(let j=-8;j<9;j++)ctx.fillRect(2.6*j+(k%2)*1.2,-62+2.28*k,.65,.6);
+    card.addEventListener('contextlost',e=>{if(shirts.get(key)===e.target)shirts.delete(key)});
     shirts.set(key,card);return card
   }
   // At rest the crown is exactly cm units above the sole. Head size varies

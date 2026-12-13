@@ -2,9 +2,10 @@
 'use strict';
 const HUD=(()=>{
  const pad=$('#pad'),hud=$('#hud'),hint=$('#tip'),practice=$('#training'),signal=$('#signal'),pause=$('#pause');
- const {ceil,floor,round,min,max}=Math,keys=['J','K','U','I','O'];
+ const {ceil,floor,round,min,max}=Math,keys=['J','K','U','I','O','L'];
  const H=Hoops;
- const roles=['投篮','变向','冲筐','招牌','热手'];
+ const roles=['投篮','变向','冲筐','招牌','热手','背身'];
+ const perk=$('#talent'),throttle=$('#throttle');
  const text=(el,t)=>{t=String(t);if(el.textContent!==t)el.textContent=t};
  const prop=(el,k,v)=>{if(el.style.getPropertyValue(k)!==v)el.style.setProperty(k,v)};
  const flag=(el,cls,on)=>{if(el.classList.contains(cls)!==!!on)el.classList.toggle(cls,!!on)};
@@ -43,33 +44,39 @@ const HUD=(()=>{
  }
  let teams,left,right,clock,shot,slot,balls,rackInfo;
  function init(s){
-  game.dataset.mode=s.mode;
+  game.dataset.mode=s.mode;flag(game,'lesson',false);
   const team=(p,i)=>'<div class="team '+(i?'right':'')+'"><img alt="" src="'+mediaUrl('h'+p.id)+'"><div>'+
    '<div class="who"><i>'+(i===seat?'我':linked?'好友':s.mode==='gym'?'陪练':'CPU')+'</i><b>'+roster[p.id].title+'</b></div>'+
-   '<div class="energy"><i></i></div><small></small></div></div>';
+   '<div class="energy"><i></i></div><div class="fuel"><em>'+icon('bolt')+'<span>冲刺</span></em>'+
+   '<div><i></i></div><b>100</b></div><small></small></div></div>';
   const rightSide=s.mode==='rack'?'<div class="soloPanel"><b></b><div class="rackline">'+
    '<i></i>'.repeat(5)+'</div></div>':team(s.p[1],1);
   hud.innerHTML=team(s.p[0],0)+'<div id="score"><strong></strong><div><b id="time"></b><span id="shotclock"></span></div><strong></strong></div>'+rightSide;
-  teams=Array.from(hud.querySelectorAll('.team'),el=>({el,info:el.querySelector('small'),energy:el.querySelector('.energy i')}));
+  teams=Array.from(hud.querySelectorAll('.team'),el=>({el,info:el.querySelector('small'),energy:el.querySelector('.energy i'),
+   bar:el.querySelector('.fuel'),fuel:el.querySelector('.fuel i'),fuelText:el.querySelector('.fuel span'),count:el.querySelector('.fuel b')}));
   [left,right]=hud.querySelectorAll('#score strong');
   clock=$('#time');shot=$('#shotclock');slot=$('#score');slot.appendChild(pause);
   balls=hud.querySelectorAll('.rackline i');rackInfo=hud.querySelector('.soloPanel b');
   show(practice,s.mode==='gym');
   show($('#delay'),linked);
-  show(signal,false);
+  show(signal,false);show(perk,false);
   text(hint,'');
   if(s.mode==='gym'){
+   slot.insertAdjacentHTML('beforeend','<button id="lab" title="专项训练" aria-label="专项训练">专项</button>');
+   wire('#lab',lessonMenu);
    practice.innerHTML='<button id="nextSpot"></button><button id="partner"></button><button id="repeat">重来</button>';
-   wire('#nextSpot',()=>train({spot:(gymOptions.spot+1)%spots.length}));
-   wire('#partner',()=>train({partner:(gymOptions.partner+1)%3}));
+   wire('#nextSpot',()=>gymOptions.lesson?lessonMenu():train({spot:(gymOptions.spot+1)%spots.length}));
+   wire('#partner',()=>train(gymOptions.lesson?{lesson:0}:{partner:(gymOptions.partner+1)%3}));
    wire('#repeat',()=>train({}));
    practiceLabel()
   }
  }
  function practiceLabel(){
-  text($('#nextSpot'),spots[gymOptions.spot]+' ›');
-  text($('#partner'),['无陪练','练进攻','练防守'][gymOptions.partner]+' ›');
-  flag(practice,'spar',gymOptions.partner)
+  const n=gymOptions.lesson;
+  text($('#nextSpot'),(n?lessons[n][0]:spots[gymOptions.spot])+' ›');
+  text($('#partner'),n?'自由练习':['无陪练','练进攻','练防守'][gymOptions.partner]+' ›');
+  flag(practice,'spar',gymOptions.partner||n);
+  flag(game,'lesson',n)
  }
  function updateTeams(s){
   const rack=s.mode==='rack',gym=s.mode==='gym',duel=s.mode==='duel';
@@ -80,6 +87,16 @@ const HUD=(()=>{
    const w='scaleX('+value.toFixed(3)+')';
    if(teams[i].last!==w){energy.style.transform=w;teams[i].last=w}
    flag(el,'hot',p.hot);flag(el,'ready',p.energy>=100);flag(el,'possession',on&&!rack);
+   if(!rack){
+    const {bar,fuel,fuelText,count}=teams[i],n=min(100,ceil(p.stamina));
+    if(teams[i].gauge!==n){
+     fuel.style.transform='scaleX('+(n*.01).toFixed(2)+')';
+     text(count,n);teams[i].gauge=n
+    }
+    const running=p.sprinting;
+    text(fuelText,p.tired?'回气':p.post?'背身':p.chase&&running?'追防':'冲刺');
+    flag(bar,'spent',p.tired);flag(bar,'low',!p.tired&&n<25);flag(bar,'running',running&&!p.tired);flag(bar,'back',p.post)
+   }
    const label=p.hot?'热手 '+ceil(p.hot/60)+'s':p.energy>=100?'热手就绪':'能量 '+floor(p.energy)+'%';
    const who=on?(i?'攻左筐':'攻右筐'):s.owner<0?'':'防守';
    text(info,rack?'命中 '+s.stats[0].made+' / '+s.stats[0].shots:(who?who+' · ':'')+label)
@@ -92,7 +109,7 @@ const HUD=(()=>{
   if(duel){
    text(shot,s.extra?'下一球决胜':s.owner<0?'先得 11 分':(s.shotClock<=240?(ceil(s.shotClock/6)/10).toFixed(1):ceil(s.shotClock/60))+'s 进攻')
   }else if(gym){
-   text(shot,s.stats[0].made+' / '+s.stats[0].shots+' 命中')
+   text(shot,s.gym.lesson?s.gym.passes+' / '+s.gym.tries+' 达成':s.stats[0].made+' / '+s.stats[0].shots+' 命中')
   }else{
    const n=min(24,max(0,s.rack.index-(s.phase==='next'||s.phase==='over'?1:0)));
    text(shot,'第 '+(n+1)+' / 25 球');
@@ -108,19 +125,38 @@ const HUD=(()=>{
   const p=s.p[seat],player=roster[p.id],b=s.ball;
   const own=s.owner===seat,rack=s.mode==='rack',loose=s.owner<0;
   const rebound=loose&&(b.mode==='free'||b.mode==='roll'||b.last===seat||b.vz<=0||b.age>15);
-  const ready=H.canDunk(p),close=H.rimDistance(p)<186;
+  const fence=own&&H.wall(s,p);
+  const ready=H.canDunk(p)&&!fence,close=H.rimDistance(p)<186;
+  const q=s.p[1-seat],jam=!own&&!loose&&q.act?.kind==='dunk'&&q.act.t<q.act.contact-3;
+  const pursuit=jam&&(p.chase>0||(q.x-p.x)*Motion.direction(q.side)>7);
+  const post=own&&p.post>0,hook=post&&close&&(player.kg>=103||player.footwork==='post');
+  const tired=p.tired||p.stamina<H.FUEL.drive;
+  const contact=own&&H.active(s,1-seat)&&Motion.distance(p,q.x,q.y,1.66)<139;
   const move=own?player.off:player.def;
   const cool=own?p.cd[3]:p.cd[4];
   const fake=own&&p.act?.kind==='shot'&&!p.act.released&&p.z<=0;
-  const slam=own&&(ready||close&&player.dunk<65);
-  const name=own?(close&&!rack?'上篮':'投篮'):rebound?'篮板':'盖帽';
+  const slam=own&&(ready||close&&(player.dunk<65||!H.fit(p,H.FUEL.dunk)||fence));
+  const name=own?(post?hook?'勾手':'翻身':close&&!rack?'上篮':'投篮'):rebound?'篮板':pursuit?'追帽':'盖帽';
   button(0,rack?'投篮':name,own||rack?0:p.jumpCd,48,rack||own?3:rebound?'atk':4);
   if(!rack){
-   button(1,own?(fake?'虚晃':'变向'):loose?'卡板':'盯防',own?p.cd[0]:0,67,own?1:'block');
+   button(1,own?(fake?'虚晃':post?'转身':contact?'摆脱':'变向'):loose?'卡板':'盯防',own?p.cd[0]:0,67,own?1:'block');
    button(2,own?(ready?'扣篮':slam?'上篮':'冲筐'):loose?(b.last===seat?'补扣':'抢板'):'抢断',
     own?(slam?0:p.cd[1]):loose?p.jumpCd:p.cd[2],70,own||loose?2:5,own&&ready&&s.phase==='play');
    button(3,'招牌',cool,move.cd*60,own?(player.id===0||player.id===10?6:Signatures.slams[move.style]?8:player.id===1||player.id===11?7:0):Signatures.defense.cut[move.style]?5:4);
-   button(4,p.hot?ceil(p.hot/60)+' 秒':'热手',p.hot?0:100-p.energy,100,player.id,p.hot||p.energy>=100)
+   button(4,p.hot?ceil(p.hot/60)+' 秒':'热手',p.hot?0:100-p.energy,100,player.id,p.hot||p.energy>=100);
+   button(5,post?'面筐':'背身',own?p.postCd:0,42,'post',post);
+   const pivot=actions[5].el;
+   flag(pivot,'inactive',!own);flag(pivot,'active',post);
+   if(pivot.getAttribute('aria-pressed')!==String(post))pivot.setAttribute('aria-pressed',String(post));
+   flag(actions[0].el,'pursuit',jam&&!p.jumpCd);
+   flag(actions[1].el,'dry',own&&!fake&&!H.fit(p,post?H.FUEL.spin:H.FUEL.cross));
+   flag(actions[2].el,'dry',own&&!slam&&tired);
+   flag(pivot,'dry',!post&&!H.fit(p,H.FUEL.post));
+   const cost=own?H.skillCost(p):0;
+   flag(actions[3].el,'dry',cost>0&&!H.fit(p,cost)&&!close);
+   flag(game,'empty',p.tired);
+   flag(game,'posting',post);
+   text(throttle,p.tired?'回气中':post?'背身 '+ceil(p.post/60)+'s':p.sprinting?p.chase?'追防中':'冲刺中':'外圈冲刺')
   }
   for(const i of [0,3]){
    const a=actions[i].el,charging=meter&&meter.key===a.id;
@@ -134,29 +170,74 @@ const HUD=(()=>{
    }
   }
  }
+ function coaching(s){
+  const g=s.gym,n=s.frame-g.begin,[p,q]=s.p;
+  const keys=game.classList.contains('keyboard');
+  const cue=(pc,touch)=>keys?pc:touch;
+  if(g.result)return g.result;
+  if(g.lesson===1){
+   if(n<45)return '等陪练伸手抢断';
+   if(p.post)return cue('护住了 · K 转身','护住了 · 点转身');
+   if(g.escape)return '拉开距离，保持控球';
+   return cue('现在按 L 护球或 K 摆脱','点背身护球或变向摆脱')
+  }
+  if(g.lesson===2){
+   if(p.act?.kind==='shot'||s.owner<0)return '';
+   if(g.spin)return cue('按 J 投篮或 U 冲筐','投篮或冲筐得分');
+   if(p.post)return cue('向右背打 · J 出手 / K 转身','向右背打，翻身或转身');
+   return cue('按 L 背身护球','点背身护球')
+  }
+  if(p.act?.kind==='block'||s.owner<0)return '';
+  if(g.lesson===3){
+   if(q.act)return cue('按 J 追帽！','现在点盖帽！');
+   if(n<=42)return '准备追防左筐 ←';
+   return cue('按住 Shift + A 追防','向左推到底追防')
+  }
+  if(q.act)return cue('按住 K 或按 J 盖帽','继续盯防或点盖帽');
+  return cue('按住 K 贴近射手','按住盯防，贴近射手')
+ }
  function assist(s,meter){
+  if(s.mode==='gym'&&s.gym.lesson&&prefs.assist)return coaching(s);
   if(!prefs.assist||s.phase!=='play'||meter)return '';
   const p=s.p[seat],u=roster[p.id],own=s.owner===seat;
-  if(s.mode==='rack')return s.owner<0?'':s.rack.index%5===4?'花球 · 命中得 2 分':'按住投篮，白线到绿区松手';
+  const keys=game.classList.contains('keyboard'),q=s.p[1-seat];
+  const cue=(pc,touch)=>keys?pc:touch;
+  if(s.mode==='rack')return s.owner<0?'':s.rack.index%5===4?'花球 · 命中得 2 分':cue('按住 J 或空格，绿区松开','按住投篮，绿区松开');
   if(s.owner<0){
    if(s.mode==='gym'&&!s.gym.free||s.ball.mode!=='free')return '';
-   return s.ball.last===seat?'按住卡板，篮下可补扣':'按住卡板，点篮板起跳'
+   return s.ball.last===seat?cue('按住 K 卡位，篮下 U 补扣','按住卡板，篮下点补扣'):cue('K 卡位，J 摘板','按住卡板，点篮板起跳')
   }
   if(p.act)return '';
+  if(!own&&q.act?.kind==='dunk'&&q.act.t<q.act.contact-3&&!p.jumpCd)return cue('现在按 J 封盖！','现在起跳封盖！');
+  if(own&&s.mode==='duel'&&s.shotClock<=168)return '时间不多，尽快出手';
+  if(own&&p.post){
+   const hook=H.rimDistance(p)<186&&(u.kg>=103||u.footwork==='post');
+   return cue('K 转身 · J '+(hook?'勾手':'翻身跳投'),'点转身摆脱 · '+(hook?'勾手':'翻身')+'出手')
+  }
+  if(own&&H.wall(s,p))return cue('路线被挡 · K 摆脱 / L 背打','路线被挡，变向或背打');
+  if(own&&q.act?.kind==='steal'&&H.active(s,q.side))return cue('K 摆脱 · L 护球','点摆脱或背身护球');
+  if(p.tired)return '体力耗尽，回到刻度后可冲刺';
+  if(!own&&(q.x-p.x)*Motion.direction(q.side)>41)return cue('Shift + 方向追防 · J 封盖','摇杆推到底追防，点盖帽');
   if(s.mode==='gym'&&p.fresh>12)return own?'招牌 · '+u.off.label:'招牌 · '+u.def.label;
-  if(!p.hot&&p.energy>=100&&s.mode!=='gym')return '点热手 · '+u.heat.label;
-  if(!own)return p.fresh||s.frame<335||s.period<3?'按住盯防，对手出手时盖帽':'';
-  if(H.canDunk(p))return '进入扣篮范围，点扣篮';
+  if(!p.hot&&p.energy>=100&&s.mode!=='gym')return cue('按 O · ','点热手 · ')+u.heat.label;
+  if(!own&&p.stance>=7&&H.wall(s,q))return cue('封住路线 · 看准收球按 J','封住路线，等收球盖帽');
+  if(!own)return q.post?cue('按住 K 顶住背打 · J 封盖','按住盯防顶住背打'):p.fresh||s.frame<335||s.period<3?cue('按住 K 盯防，J 封盖','按住盯防，等出手再盖帽'):'';
+  if(H.canDunk(p))return cue('进入扣篮范围 · 按 U','进入扣篮范围，点扣篮');
   if(s.mode==='duel'&&s.shotClock<=210)return '时间不多，尽快出手';
-  if(s.period<3&&s.frame<680||s.mode==='gym')return '按住投篮，到绿区松手';
+  if(s.period<3&&s.frame<680||s.mode==='gym')return cue('按住 J 或空格，绿区松开','按住投篮，绿区松开');
   return ''
  }
  function update(s,age,lag){
   const meter=H.meter(s,seat);
   updateTeams(s);updateActions(s,meter,age);
+  const me=s.p[seat];
+  const spark=prefs.assist&&s.phase==='play'&&s.mode!=='rack'&&me.trait>0;
+  show(perk,spark);
+  if(spark)text(perk,'✦  '+roster[me.id].passive);
   const result=s.release;
   const timed=s.phase==='play'&&s.owner<0&&result?.side===seat&&s.frame-result.frame<67&&!s.ball.blocked;
   flag(hint,'timed',timed);
+  flag(hint,'cleared',s.mode==='gym'&&s.gym.lesson&&s.gym.success);
   flag(hint,'perfect',timed&&result.perfect);
   text(hint,timed?result.mark+' · '+result.space:assist(s,meter));
   flag(game,'not-ready',countdown>0||paused||ended);

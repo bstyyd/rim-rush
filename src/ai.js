@@ -12,8 +12,23 @@
  }
  const outsideRate=[.14,.19,.82,.06,.5,.19,.025,.85,.36,.02,.13,.31,.17,.87,.02,.005,.17,.49,.52,.71,.14,.59,.17,.005,.01,.02,.42,.21,.63,.13,.37,.13,.17,.31,.39,.42,.05,.28,.59];
  const finishingRate=[.78,.2,.28,.26,.52,.34,.84,.33,.25,.78,.87,.18,.47,.21,.58,.98,.47,.34,.28,.48,.42,.14,.72,.97,.48,.31,.11,.92,.19,.81,.14,.81,.88,.66,.55,.33,.91,.23,.23];
+ // Predictable repetitions keep the drill teachable. The opponent sends
+ // ordinary controls, so a player can win or lose through normal mechanics.
+ function partner(s){
+  const g=s.gym,t=s.frame-g.begin,p=s.p[1],a=p.act;
+  if(g.lesson===1)return t===69?{rush:true}:t<69?{burst:true}:{};
+  if(g.lesson===2)return {burst:true};
+  if(a?.kind==='shot')return {shoot:a.t<a.center+(g.lesson===4?4:-1)};
+  if(a||s.owner!==1)return {};
+  if(g.lesson===4)return {shoot:t>=67};
+  if(t<43)return {};
+  if(H.canDunk(p))return {rush:true};
+  if(H.rimDistance(p)<151||t>=143)return {shoot:true};
+  return {x:-1}
+ }
  function cpu(s,i=1,level=1){
   if(s.phase!=='play'||!H.active(s,i)||s.mode==='rack')return {};
+  if(s.mode==='gym'&&s.gym.lesson&&i===1)return partner(s);
   const p=s.p[i],q=s.p[1-i],b=s.ball,u=P[p.id],a=p.act,d=q.act;
   const heat=p.energy>=100&&s.mode!=='gym';
   const l=clamp(level|0,0,2),normal=l===1,hard=l===2;
@@ -35,7 +50,9 @@
      (u.id===7&&Math.abs(p.y)>165)||([16,31,33,34].includes(u.id)&&range<343)||
      u.id===14&&range<278;
    const precision=l&&rhythm?(a.special?.828:.886):1;
-   const error=round((pick(93)**.92)*(l===0?16:normal?10.85:8.85)*precision)*late;
+   const arc=M.value(p)===3;
+   const pace=arc?(l===0?13:normal?9.5:7.4)*(u.three>=88?.78:1):l===0?16:normal?10.85:8.85;
+   const error=round((pick(93)**.92)*pace*precision)*late;
    return {[a.key]:a.t<max(a.delay+11,a.center+error-1)}
   }
   if(a)return {};
@@ -61,7 +78,7 @@
    const wait=round((l===0?57:normal?36:26)+pick(7)*36);
    const trailing=s.score[1-i]-s.score[i]>=3;
    const space=rating.shade<.23;
-   const skill=ready&&(pick(5)<(u.id===36?.46:.63)||hard);
+   const skill=ready&&(p.stamina>=50||H.shootingSkills.includes(u.off.style))&&(pick(5)<(u.id===36?.46:.63)||hard);
    const inRange=H.canDunk(p);
    // A shooting drill is repeatable. The selected spot, including layup and
    // block practice, should not drift away from the basket.
@@ -76,6 +93,19 @@
    const rush=!post&&!shotGoal;
    const early=[2,13,17,28].includes(u.id)&&shotGoal&&pick(19)<.64&&spent>=8&&gap>147&&rating.worth===3&&rating.d<666;
    if(early)return ready&&u.id!==28?{skill:true,heat}:{shoot:true,heat};
+   const swiping=d?.kind==='steal'&&d.t>=(hard?5:normal?7:11);
+   if(p.post){
+    const age=180-p.post;
+    if(((swiping&&age>=3)||(age>21&&pick(61)<.29))&&p.stamina>=H.FUEL.spin&&!p.cd[0])return {burst:true,x:front*.7,y:-lane};
+    if(age>22+pick(29)*19||p.stamina<12||urgent||rimDist<125)return {shoot:true,y:lane,heat};
+    return {x:front,y:lane*.15,heat}
+   }
+   if(!urgent&&!p.shield&&swiping&&gap<145&&pick(77)<(hard?.57:normal?.33:.11)){
+    if(!p.cd[0]&&H.fit(p,H.FUEL.cross))return {burst:true,x:front*.78,y:-lane};
+    if(!p.postCd&&H.fit(p,16))return {post:true}
+   }
+   if(!urgent&&!shotGoal&&postGame&&rimDist<343&&gap<157&&spent>wait&&spent<165
+     &&(post||pick(36)<.38)&&!p.postCd&&p.stamina>43&&!p.turn&&s.mode!=='gym')return {post:true};
    const angle=lane*(u.id===7?231:98+pick(15)*65);
    const aim=shotGoal?rim-front*(u.id===7?174:u.id===13?581:464):post?rim-front*(postGame?221+pick(8)*91:293+pick(8)*44):rim-front*105;
    const pathY=shotGoal?angle:post?lane*84:lane*(rimDist>326?95:14);
@@ -91,12 +121,24 @@
     if(skill&&((u.id===1&&rimDist<347)||(u.id===14&&rimDist<250)||(u.id===37&&rimDist<309)))return {skill:true,y:-lane};
     if(guard&&p.turn&&rimDist<297&&rating.shade<.32)return skill?{skill:true}:{shoot:true}
    }
+   // Brake before a jumper. An open shooting window may close during the stop.
+   if(shotGoal&&spent>wait&&spent<200&&rating.worth===3&&rating.d<652&&!urgent){
+    if(gap<159&&!p.cd[0]&&!p.turn&&p.stamina>=H.FUEL.cross&&spent<150&&rating.d<590){
+     return {burst:true,x:-front*.45,y:abs(p.y)>135?-sign(p.y):lane}
+    }
+    if(p.drive>.19&&(space||spent>141))return {heat};
+    if(!space&&!p.turn&&spent<104&&!skill)return go
+   }
    if(urgent||spent>360||spent>wait&&shotGoal&&rating.worth===3&&rating.d<681&&space&&(u.id!==7||abs(p.y)>164)){
     if(inRange&&u.dunk>=86)return {rush:true};
     if(skill&&H.shootingSkills.includes(u.off.style)&&!urgent&&!(rating.worth===3&&[5,14,20,24,28,30,31].includes(u.id)))return {skill:true,y:lane};
     return {shoot:true,heat}
    }
    if(spent<min(wait,28)&&p.fresh&&rimDist<756&&!post)return {heat};
+   if(!urgent&&H.wall(s,p)&&rimDist<310&&gap<136&&spent>wait&&spent<210){
+    if(!p.cd[0]&&H.fit(p,H.FUEL.cross))return {burst:true,x:front*.68,y:lane};
+    if(rimDist<196)return {shoot:true,heat}
+   }
    if(rush&&inRange&&gap>76){
     if(rimDist<180&&roll>.58&&gap>114)return {shoot:true};
     return skill&&!H.shootingSkills.includes(u.off.style)?{skill:true}:{rush:true}
@@ -115,6 +157,7 @@
     if(spent>257&&rimDist<611)return {shoot:true}
    }
    if(rimDist>696)go=stride(rim-front*312,lane*64,1);
+   if(rush&&spent>wait&&p.stamina>55&&gap>118&&rimDist>310)go.sprint=true;
    return go
   }
   const qRim=C.rim[q.side],qf=sign(qRim-q.x)||dir(q.side);
@@ -123,27 +166,30 @@
   const shooting=d?.kind==='shot',jam=d?.kind==='dunk';
   const ballHawk=!!Signatures.defense.cut[u.def.style]&&u.steal>=94&&u.pace>78;
   const anchor=u.block>=95&&u.board>=90;
-  const floor=hard?98:normal?ballHawk?119:135:184;
+  const floor=hard?109:normal?ballHawk?126:142:184;
   const cushion=floor+(P[q.id].three<75?37:0)+22*sin(s.frame*.061+i);
   const targetX=q.x+qf*min(abs(qRim-q.x)*.8,cushion);
   const targetY=q.y*(l===0?.51:normal?.72:.91)+(l===0?45:normal?27:12)*sin(s.frame*.057);
   const follow=stride(targetX,targetY,l===0?.65:normal?.82:.97);
+  const chase=(q.x-p.x)*qf>15;
+  if(l&&chase&&p.stamina>12&&dt>react)follow.sprint=true;
   if(spent<react+6)return {heat};
   if(shooting||jam){
    const eta=jam?d.contact:d.center;
    const timing=round(eta-(jam?(hard?19:normal?16:12):(hard?12:normal?9:6))+(pick(6)-.5)*(hard?12:normal?22:32));
    const jump=d.t>=max(react,timing)&&gap<(jam?368:ready?286:182)&&!p.jumpCd;
-   const tryBlock=pick(81)<(jam?(hard?.86:normal?.65:.32):(hard?.59:normal?.368:.20))+(anchor&&l?.082:0)+(l&&jam&&u.block>=76&&u.block<90?.044:0);
+   const tryBlock=pick(81)<(jam?(hard?.732:normal?.61:.35):(hard?.413:normal?.296:.18))+(anchor&&l?.072:0)+(l&&jam&&u.block>=76&&u.block<90?.035:0);
    if(jump&&tryBlock){
     if(ready&&Signatures.defense.block[u.def.style]&&pick(9)<.74)return {skill:true};
     return {shoot:true}
    }
-   if(l&&ready&&d.t<11&&gap<151&&Signatures.defense.cut[u.def.style]&&!q.shield&&
+   if(l&&ready&&shooting&&d.t<11&&gap<151&&Signatures.defense.cut[u.def.style]&&!q.shield&&
      (hard&&pick(94)<.38||ballHawk&&pick(93)<.185))return {skill:true};
-   return {...stride(jam?qRim-qf*38:q.x+qf*(tryBlock?86:112),jam?0:q.y,l===0?.55:normal?.81:.96),burst:l>0&&gap<161}
+   return {...stride(jam?qRim-qf*38:q.x+qf*(tryBlock?86:145),jam?0:q.y,l===0?.55:normal?.81:.96),burst:l>0&&gap<161,sprint:!!l&&chase&&p.stamina>10}
   }
   const stealLook=pick(79+Math.floor(spent/140));
   const open=dt>react&&dt<react+(ballHawk?44:32)&&spent>40&&stealLook<(hard?.67:normal?u.id===35?.295:ballHawk?.38:.26:.12);
+  if(q.post)return {...stride(q.x+qf*86,q.y,.86),burst:!!l};
   if(open&&gap<122+(hard?48:normal?26:11)&&!q.shield){
    if(l&&ballHawk&&ready&&b.z<84&&Signatures.defense.cut[u.def.style])return {skill:true};
    if(ready&&(Signatures.defense.cut[u.def.style]||Signatures.defense.box[u.def.style])&&pick(29)<.64)return {skill:true};
