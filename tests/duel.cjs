@@ -76,7 +76,7 @@ async function verify(){
    const [f,i,phase,charge,active,clock,score,mode,winner,dist,can,start]=await host.evaluate(()=>{
     const p=state.p[state.owner];
     return [state.frame,state.owner,state.phase,p?.energy,p?.act?.kind,p?.cd[3],state.score,
-      state.ball.mode,state.winner,p?Hoops.rimDistance(p):0,p&&Hoops.canDunk(p),state.serial]
+      state.ball.mode,state.winner,p?Math.abs(Court.rim[p.side]-p.x):0,p&&Hoops.canDunk(p),state.serial]
    });
    if(winner!==null)break;
    const hud=score.join('-');
@@ -87,10 +87,13 @@ async function verify(){
     else if(dist>218){
      const release=await hold(i,true);
      try{
-      await pg.waitForFunction(({i,start})=>state.serial!==start||state.owner!==i||Hoops.rimDistance(state.p[i])<=155,{i,start},{timeout:6600})
+      // Straight-line movement changes the long axis only. A rebound near
+      // the sideline may never enter a 155-unit circle on this run.
+      await pg.waitForFunction(({i,start})=>state.serial!==start||state.owner!==i||
+       Math.abs(Court.rim[i]-state.p[i].x)<=155,{i,start},{timeout:6600})
      }finally{await release()}
      runs++
-    }else if(!clock)await pg.playKey('#skill','i');
+    }else if(!clock&&can)await pg.playKey('#skill','i');
     else if(can)await pg.playKey('#rush','u');
     else await pg.playKey('#shoot','j')
    }else if(phase==='play'&&mode==='free'){
