@@ -15,7 +15,7 @@ async function checkKeys(pg,shown){
 async function exercise(){
  const browser=await chromium.launch({channel:'chrome'}),errors=[];
  try{
-  for(const [width,height,device] of [[1366,768,'pc'],[1175,724,'hybrid'],[844,390,'phone'],[375,812,'phone'],[568,265,'phone']]){
+  for(const [width,height,device] of [[1366,768,'pc'],[1175,724,'hybrid'],[1024,630,'hybrid'],[844,390,'phone'],[375,812,'phone'],[568,265,'phone']]){
    const phone=device==='phone',touch=device!=='pc';
    const pg=await browser.newPage({viewport:{width,height},screen:{width,height},hasTouch:touch,isMobile:phone,...(phone?{userAgent:phoneUA}:{}),deviceScaleFactor:1,serviceWorkers:'block'});
    pg.setDefaultTimeout(13000);
@@ -26,6 +26,11 @@ async function exercise(){
    const kb=pg.keyboard;
    // A touch PC must show shortcuts before a mouse or keyboard event.
    assert.equal(await pg.evaluate(()=>game.classList.contains('keyboard')),!phone);
+   if(touch){
+    await pg.tap('#settings');
+    assert.ok(await pg.evaluate(()=>modal.scrollHeight-modal.clientHeight<=2),'settings should fit '+width);
+    await pg.tap('#doneSettings')
+   }
    if(touch)await pg.tap('#help');else await kb.press('h');
    await pg.waitForSelector('#guide');
    assert.match(await pg.textContent('#guide'),/背身/);

@@ -568,9 +568,25 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
  #keyHelp{font-size:9px}
 }
 
+/* Keep all six keyboard actions and direct practice in the same view on
+   laptop windows. Compact phones use the tabbed guide below. */
+@media(min-height:621px) and (min-width:621px){
+ #sheet:has(#guideTabs){padding-block:clamp(14px,calc(10dvmin - 50px),25px);gap:clamp(9px,calc(5dvmin - 23px),16px)}
+ #sheet:has(#guideTabs) .x{top:9px;width:36px;height:36px}
+ #sheet #guide{gap:clamp(6px,calc(3dvmin - 12px),11px) 14px}
+ #sheet #guide>div{padding:clamp(6px,calc(3dvmin - 13px),10px) 12px}
+ #sheet #guide p{line-height:1.4;margin-top:.32em}
+}
+@media(max-height:319px),(max-width:319px){
+ #sheet:has(#doneSettings){padding-block:9px;gap:5px}
+ #sheet:has(#doneSettings) .x{width:29px;height:28px;top:5px}
+ #sheet:has(#doneSettings) p{font-size:12px;line-height:1.35}
+ #sheet:has(#doneSettings) #feedback{gap:4px 8px}
+ #sheet #doneSettings{height:34px}
+}
 #guideTabs{display:none}
 #sheet .nowSkill{color:#e6e6ff}
-@media(max-height:620px),(max-width:620px){
+@media(max-height:620px),(max-width:620px),(max-height:859px) and (max-width:859px){
  #sheet:has(#guideTabs){padding:2.35dvmin 2.12dvmax 2.6dvmin;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2.2dvmin 2dvmax}
  #sheet:has(#guideTabs) h2{padding-right:0;font-size:clamp(15px,4.3dvmin,21px)}
  #sheet:has(#guideTabs) .x{top:1.65dvmin;right:1.45dvmax;width:clamp(26px,8.3dvmin,39px);height:clamp(26px,8.3dvmin,39px)}
