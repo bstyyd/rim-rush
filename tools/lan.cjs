@@ -57,40 +57,70 @@ function openLan(ip='127.0.0.1',port=38178){
   wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req))
  });
  wss.on('connection',socket=>{
-  let room;
+  let room,id=0;
   socket.pulse=monitorPeer(socket);
   const timer=setTimeout(()=>socket.terminate(),5000);
-  const fail=msg=>{socket.send(JSON.stringify(['error',msg]));socket.close()};
+  function send(user,msg){
+   if(user?.readyState!==WebSocket.OPEN)return;
+   if(user.bufferedAmount>512*1024)return user.terminate();
+   user.send(JSON.stringify(msg))
+  }
+  const fail=msg=>{send(socket,['error',msg]);socket.close()};
+  const pair=(user,slot)=>send(user,['paired',room.code,room.size,slot,room.version]);
   socket.on('message',(data,binary)=>{
    if(binary||socket.readyState!==WebSocket.OPEN)return socket.close();
+   let packet;
+   try{packet=JSON.parse(data)}catch{return fail('游戏版本不同，请刷新后重新开房')}
+   if(!Array.isArray(packet))return fail('请刷新游戏后重新开房');
+   const [kind,value,arg]=packet;
    if(room){
-    const peer=room.host===socket?room.guest:room.host;
-    if(!peer||peer.readyState!==WebSocket.OPEN)return;
-    if(peer.bufferedAmount>512*1024)return peer.terminate();
-    return peer.send(data,{binary:false})
+    // Sender identity is taken from this socket. Guests have no relay controls.
+    if(!id&&kind==='lock'){room.locked=!!value;return}
+    if(!id&&kind==='drop'){
+     const peer=room.guests.get(value);
+     if(peer){send(peer,['error','已离开房间，请重新加入']);peer.close()}
+     return
+    }
+    if(kind!=='play'||!value||typeof value!=='object')return;
+    const msg=['play',value,id];
+    if(id)return send(room.host,msg);
+    if(arg!=null)return send(room.guests.get(arg),msg);
+    for(const guest of room.guests.values())send(guest,msg);
+    return
    }
    clearTimeout(timer);
-   const wanted=data.toString();
-   if(wanted==='open'){
+   if(typeof arg!=='string'||!/^[a-zA-Z0-9.-]{1,64}$/.test(arg))return fail('游戏版本不同，请刷新后重新开房');
+   if(kind==='host'&&[1,3,5].includes(value)){
     let code;
     do{code=String(crypto.randomInt(100000,1000000))}while(rooms.has(code));
-    room={code,host:socket,guest:null};rooms.set(code,room);
-    return socket.send(JSON.stringify(['room',code]))
+    room={code,host:socket,size:value,version:arg,guests:new Map(),next:1};
+    rooms.set(code,room);
+    send(socket,['room',code]);
+    if(value>1)pair(socket,0);
+    return
    }
-   if(!/^\d{6}$/.test(wanted)||!rooms.has(wanted))return fail('房间不存在或已关闭，请核对房间号');
-   const found=rooms.get(wanted);
-   if(found.guest)return fail('房间已满，请换一个房间号');
+   if(kind!=='join'||!rooms.has(value))return fail('房间不存在或已关闭，请核对房间号');
+   const found=rooms.get(value);
+   if(found.version!==arg)return fail('游戏版本不同，请双方刷新后重新开房');
+   if(found.locked)return fail('本场擂台已开始，请等房主重新开局');
+   if(found.guests.size>=found.size*2-1)return fail('房间已满，请换一个房间号');
    if(found.host.readyState!==WebSocket.OPEN)return fail('房主已离开');
-   room=found;room.guest=socket;
-   for(const user of [room.host,room.guest])user.send(JSON.stringify(['paired',room.code]))
+   room=found;id=room.next++;room.guests.set(id,socket);
+   pair(socket,id);
+   if(room.size===1)pair(room.host,0);
+   else send(room.host,['join',id])
   });
   socket.on('error',()=>socket.terminate());
   socket.on('close',()=>{
    clearTimeout(timer);
    if(!room||rooms.get(room.code)!==room)return;
+   room.guests.delete(id);
+   if(id&&room.size>1)return send(room.host,['part',id]);
    rooms.delete(room.code);
-   const peer=room.host===socket?room.guest:room.host;
-   if(peer&&peer.readyState===WebSocket.OPEN)peer.close()
+   if(id)room.host.close();
+   for(const user of room.guests.values()){
+    send(user,['error','房主已离开或连接中断']);user.close()
+   }
   })
  });
  const timer=setInterval(()=>{
@@ -119,7 +149,7 @@ if(require.main===module){
    const code=qr(0,'M');code.addData(addr);code.make();
    console.log('\n'+code.createASCII(1,2));
    console.log('街球对决   /   '+addr);
-   console.log('两台设备连接同一 Wi-Fi，扫同一个码进入。保持此窗口打开，按 Ctrl+C 停止。');
+   console.log('所有设备连接同一 Wi-Fi，扫同一个码进入。保持此窗口打开，按 Ctrl+C 停止。');
    // Only the Windows launcher requests an interactive local welcome screen.
    if(wifi&&process.platform==='win32'&&process.argv.includes('--show')){
     const {execFile}=require('node:child_process');

@@ -43,9 +43,10 @@ const url=process.env.GAME_URL||pathToFileURL(path.resolve(__dirname,'../index.h
 
    if(out.length)failures.push([width,stage,out])
   };
-  await check('#level,#play,#shootout,#prev,#next,#categories button,#online,#mapPick,#full,nav button,.pick,#random','lobby');
+  await check('#rules,#level,#play,#shootout,#prev,#next,#categories button,#online,#mapPick,#full,nav button,.pick,#random','lobby');
   await pg.tap('#mapPick');await check('#randomMap,.mapCard,.x','map');await pg.tap('.x');
-  await pg.tap('#online');await check('#digits button,#join,#create,.x','room');await pg.tap('.x');
+  await pg.tap('#online');await check('#digits button,#format button,#join,#create,.x','room');await pg.tap('.x');
+  await pg.tap('#rules');await check('#goal,#timed,#applyRules,.ruleChoices button,.x','rules');await pg.tap('.x');
   await pg.tap('.plate:not(.right) .moves');await check('#backBio,#tryPlayer,.x','moves');
   await pg.tap('#tryPlayer');await pg.waitForFunction(()=>playing&&state.frame>0);
   await check('#training button,#pad button,#joystick,#pause,.team,#score','arena');

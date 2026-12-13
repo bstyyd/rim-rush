@@ -30,6 +30,7 @@ async function verify(){
     choices=[27,18];changeMap(8);
     await Promise.all([faceAt(27),faceAt(18),getStage(8)].map(img=>img.decode()));
     Renderer.tune('high');start();paused=true;countdown=0;
+    state=Hoops.create(27,18,{seed:7424318,mode:'gym',gym:{spot:1}});
     const canvas=document.getElementById('court'),pen=canvas.getContext('2d');
     let losses=0,empty=0;
     canvas.addEventListener('contextlost',()=>losses++);

@@ -5,7 +5,7 @@ globalThis.Showcase=(()=>{
  function spot(id){
   if(id===7)return 4;
   if(id===13)return 5;
-  if(slams[Players[id].off.style])return [0,10,22,29,32,36].includes(id)?0:1;
+  if(slams[Players[id].off.style])return 1;
   if([2,17,21].includes(id))return 0;
   if([14,20,24,31,33,34].includes(id))return 2;
   return 1

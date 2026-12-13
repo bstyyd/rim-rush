@@ -42,13 +42,20 @@ async function test(){
    await pg.waitForFunction(()=>controls.stick.x===0&&!document.querySelector('.press'));
    await pg.waitForFunction(()=>state.stats[0].shots>=1);
    await pg.tap('#repeat');
-   const floating=width>height?{x:width*.27,y:height*.62,id:3}:{x:width*.38,y:height*.27,id:3};
-   await touch('touchStart',[floating]);
-   await pg.waitForFunction(()=>joystick.classList.contains('dragging')&&joystick.style.transform.includes('translate'));
-   floating[depth]+=(width>height?1:-1)*js.width*.34;
-   await touch('touchMove',[floating]);
-   await pg.waitForFunction(()=>controls.stick.y>.8&&Math.abs(controls.stick.x)<.15);
-   await touch('touchCancel',[]);await pg.waitForFunction(()=>controls.stick.y===0&&joystick.style.transform==='');
+   const blank=width>height?{x:width*.31,y:height*.65,id:3}:{x:width*.35,y:height*.31,id:3};
+   await touch('touchStart',[blank]);
+   assert.equal(await pg.evaluate(()=>joystick.classList.contains('dragging')||controls.stick.x!==0),false);
+   await touch('touchEnd',[]);
+   for(const gear of ['walk','sprint','auto']){
+    await pg.tap('[data-pace="'+gear+'"]');
+    const move=center(js,3);move[depth]+=(width>height?1:-1)*js.width*(gear==='walk'?.49:.34);
+    await touch('touchStart',[move]);
+    await pg.waitForFunction(()=>controls.stick.y>.8&&Math.abs(controls.stick.x)<.15);
+    assert.equal(await pg.locator('#joystick').evaluate(el=>el.classList.contains('boost')),gear==='sprint');
+    assert.equal(await pg.evaluate(()=>joystick.style.transform),'');
+    assert.deepEqual(await pg.locator('#joystick').boundingBox(),js);
+    await touch('touchCancel',[]);await pg.waitForFunction(()=>controls.stick.y===0)
+   }
    await pg.tap('#pause');await pg.waitForFunction(()=>paused);
    await check('#resume');await check('#padSize');await pg.tap('#padSize');
    assert.ok((await check('#shoot')).width>shoot.width);
@@ -63,11 +70,12 @@ async function test(){
    assert.equal(await pg.inputValue('#number'),'123450');
    await pg.tap('#digits button:nth-child(10)');assert.equal(await pg.inputValue('#number'),'');await pg.tap('.x');
    await pg.tap('#play');await pg.waitForFunction(()=>training()&&state.frame>1&&state.p[0].energy===100);
+   await pg.tap('#nextSpot');await pg.waitForFunction(()=>state.gym.spot===1);
    await pg.tap('#heat');await pg.waitForFunction(()=>state.p[0].hot>0);
-   await pg.tap('#skill');await pg.waitForFunction(()=>state.stats[0].dunks===1);
+   await pg.tap('#skill');await pg.waitForFunction(()=>state.stats[0].dunks+state.stats[0].dunkMisses===1);
    await pg.tap('#pause');await check('#quit');await pg.tap('[data-spot="2"]');
    await pg.waitForFunction(()=>!paused&&state.gym.spot===2);
-   await pg.tap('#rush');await pg.waitForFunction(()=>state.stats[0].dunks===2);
+   await pg.tap('#rush');await pg.waitForFunction(()=>state.stats[0].dunks+state.stats[0].dunkMisses===2);
    await pg.tap('#pause');await pg.tap('#newStats');await pg.waitForFunction(()=>!paused&&state.stats[0].dunks===0);
    await pg.tap('#pause');await pg.tap('#quit');await pg.waitForFunction(()=>!playing);
    assert.equal(await pg.evaluate(()=>document.querySelector('#modal').open),false);

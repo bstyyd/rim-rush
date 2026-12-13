@@ -2,15 +2,32 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const root=path.join(__dirname,'..');
-// A version users can read before they enter a match.
-const indexPath=path.join(root,'index.html');
-const wanted='<i id="releaseVersion">v'+require('../package.json').version+'</i>';
-const index=fs.readFileSync(indexPath,'utf8');
-if(!index.includes(wanted)){
- const next=index.replace(/<i id="releaseVersion">[^<]+<\/i>/,wanted);
- if(next===index||process.argv.includes('--check'))throw Error('Version in index.html must match package.json');
- fs.writeFileSync(indexPath,next)
+// Use the same deterministic build id for all platforms and transports.
+// Hash the normalized sources so the generated labels do not hash themselves.
+const version=require('../package.json').version;
+const read=name=>fs.readFileSync(path.join(root,name),'utf8').replaceAll('\r\n','\n');
+const canonical=s=>s.replace(/\?rr=[\w.-]+(?=")/g,'');
+const index=canonical(read('index.html')).replace(/<i id="releaseVersion">[^<]+<\/i>/,'<i id="releaseVersion">v'+version+'</i>');
+const revision=/const revision = '[\w.-]+';/;
+const gameFiles=['style.css','battle.css',...fs.readdirSync(path.join(root,'src')).filter(f=>f.endsWith('.js')).sort().map(f=>'src/'+f)];
+const fingerprint=crypto.createHash('sha256').update(index);
+for(const name of gameFiles){
+ const src=read(name);
+ fingerprint.update(name).update(['src/rooms.js','src/teams.js'].includes(name)?src.replace(revision,'const revision = BUILD;'):src)
 }
+const build=version+'-'+fingerprint.digest('hex').slice(0,12);
+function update(name,next){
+ if(read(name)===next)return;
+ if(process.argv.includes('--check'))throw Error(name+' does not match build '+build+'. Run node tools/build-cache.cjs');
+ fs.writeFileSync(path.join(root,name),next)
+}
+for(const file of ['src/rooms.js','src/teams.js']){
+ const src=read(file);
+ if(!revision.test(src))throw Error('Room protocol stamp missing');
+ update(file,src.replace(revision,"const revision = '"+build+"';"))
+}
+update('index.html',index.replace(/((?:href|src|data-room)="(?:src\/[a-z]+\.js|(?:style|battle)\.css))"/g,'$1?rr='+build+'"'));
+console.log('Game build',build);
 const files=['index.html','play.html','manifest.webmanifest','style.css','battle.css',
  ...['src','vendor','assets'].flatMap(d=>fs.readdirSync(path.join(root,d))
   .filter(f=>/\.(?:js|svg|webp|png|mp3)$/.test(f)).map(f=>d+'/'+f))].sort();

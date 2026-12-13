@@ -51,7 +51,7 @@ const HUD=(()=>{
  function init(s){
   game.dataset.mode=s.mode;flag(game,'lesson',false);
   const team=(p,i)=>'<div class="team '+(i?'right':'')+'"><img alt="" src="'+mediaUrl('h'+p.id)+'"><div>'+
-   '<div class="who"><i>'+(i===seat?'我':linked?'好友':s.mode==='gym'?'陪练':'CPU')+'</i><b>'+roster[p.id].title+'</b></div>'+
+   '<div class="who"><i>'+(Teams.active&&(Teams.bench||i!==seat)?i?'紫':'赤':i===seat?'我':linked?'好友':s.mode==='gym'?'陪练':'CPU')+'</i><b>'+roster[p.id].title+'</b></div>'+
    '<div class="energy"><i></i></div><div class="fuel"><em>'+icon('bolt')+'<span>冲刺</span></em>'+
    '<div><i></i></div><b>100</b></div><small></small></div></div>';
   const rightSide=s.mode==='rack'?'<div class="soloPanel"><b></b><div class="rackline">'+
@@ -104,15 +104,15 @@ const HUD=(()=>{
    }
    const label=p.hot?'热手 '+ceil(p.hot/60)+'s':p.energy>=100?'热手就绪':'能量 '+floor(p.energy)+'%';
    const who=on?(i?'攻左筐':'攻右筐'):s.owner<0?'':'防守';
-   text(info,rack?'命中 '+s.stats[0].made+' / '+s.stats[0].shots:(who?who+' · ':'')+label)
+   text(info,p.exposed>0?'失衡 · 小心丢球':p.post&&p.pressure>5?'背打压力 '+ceil(p.pressure)+'%':rack?'命中 '+s.stats[0].made+' / '+s.stats[0].shots:(who?who+' · ':'')+label)
   }
   const sec=ceil(s.time/60);
   text(left,s.score[0]);text(right,rack?30:s.score[1]);
-  text(clock,gym?'练习':s.extra?'加时':floor(sec/60)+':'+String(sec%60).padStart(2,'0'));
-  flag(clock,'urgent',!gym&&!s.extra&&sec<=10);
+  text(clock,gym?'练习':s.extra?'加时':duel&&!s.timed?s.target+'分':floor(sec/60)+':'+String(sec%60).padStart(2,'0'));
+  flag(clock,'urgent',!gym&&(!duel||s.timed)&&!s.extra&&sec<=10);
   flag(shot,'urgent',duel&&s.owner>=0&&s.shotClock<=240);
   if(duel){
-   text(shot,s.extra?'下一球决胜':s.owner<0?'先得 11 分':(s.shotClock<=240?(ceil(s.shotClock/6)/10).toFixed(1):ceil(s.shotClock/60))+'s 进攻')
+   text(shot,s.extra?'下一球决胜':s.owner<0?'先得 '+s.target+' 分':(s.shotClock<=240?(ceil(s.shotClock/6)/10).toFixed(1):ceil(s.shotClock/60))+'s 进攻')
   }else if(gym){
    text(shot,s.gym.lesson?s.gym.passes+' / '+s.gym.tries+' 达成':s.stats[0].made+' / '+s.stats[0].shots+' 命中')
   }else{
@@ -162,7 +162,7 @@ const HUD=(()=>{
    flag(actions[3].el,'dry',cost>0&&!H.fit(p,cost)&&!close);
    flag(game,'empty',p.tired);
    flag(game,'posting',post);
-   text(throttle,p.tired?'回气中':post?'背身 '+ceil(p.post/60)+'s':p.sprinting?p.chase?'追防中':'冲刺中':'外圈冲刺')
+   text(throttle,p.tired?'回气中':post?'背身 '+ceil(p.post/60)+'s':p.sprinting?p.chase?'追防中':'冲刺中':prefs.pace==='auto'?'内走 · 外冲':prefs.pace==='walk'?'行走档':'冲刺档')
   }
   for(const i of [0,3]){
    const a=actions[i].el,charging=meter&&meter.key===a.id;
@@ -196,6 +196,7 @@ const HUD=(()=>{
   if(p.act?.kind==='block'||s.owner<0)return '';
   if(g.lesson===3){
    if(q.act)return cue('按 J 追帽！','现在点盖帽！');
+   if(roster[q.id].cm-roster[p.id].cm>22&&n<=52)return '对方更高 · 看收球提前跳';
    if(n<=42)return '准备追防左筐 ←';
    return cue('按住 Shift + A 追防','向左推到底追防')
   }
@@ -210,6 +211,7 @@ const HUD=(()=>{
   const cue=(pc,touch)=>keys?pc:touch;
   if(s.mode==='rack')return s.owner<0?'':s.rack.index%5===4?'花球 · 命中得 2 分':cue('按住 J 或空格，绿区松开','按住投篮，绿区松开');
   if(s.owner<0){
+   if(H.protection(s.ball))return '受保护球 · 等弹筐再抢';
    if(s.mode==='gym'&&!s.gym.free||s.ball.mode!=='free')return '';
    return s.ball.last===seat?cue('按住 K 卡位，篮下 U 补扣','按住卡板，篮下点补扣'):cue('K 卡位，J 摘板','按住卡板，点篮板起跳')
   }
@@ -217,6 +219,7 @@ const HUD=(()=>{
   if(!own&&q.act?.kind==='dunk'&&q.act.t<q.act.contact-3&&!p.jumpCd)return cue('现在按 J 封盖！','现在起跳封盖！');
   if(own&&s.mode==='duel'&&s.shotClock<=168)return '时间不多，尽快出手';
   if(own&&p.post){
+   if(p.pressure>=56)return cue('要失衡了 · J 出手 / L 退出','快失衡了，出手或退出背打');
    const hook=H.rimDistance(p)<186&&(u.kg>=103||u.footwork==='post');
    return cue('K 转身 · J '+(hook?'勾手':'翻身跳投'),'点转身摆脱 · '+(hook?'勾手':'翻身')+'出手')
   }
@@ -235,9 +238,9 @@ const HUD=(()=>{
  }
  function update(s,age,lag){
   const meter=H.meter(s,seat);
-  updateTeams(s);updateActions(s,meter,age);
+  updateTeams(s);if(!Teams.bench)updateActions(s,meter,age);
   const me=s.p[seat];
-  const spark=prefs.assist&&s.phase==='play'&&s.mode!=='rack'&&me.trait>0;
+  const spark=!Teams.bench&&prefs.assist&&s.phase==='play'&&s.mode!=='rack'&&me.trait>0;
   show(perk,spark);
   if(spark)text(perk,'✦  '+roster[me.id].passive);
   const result=s.release;
@@ -245,7 +248,7 @@ const HUD=(()=>{
   flag(hint,'timed',timed);
   flag(hint,'cleared',s.mode==='gym'&&s.gym.lesson&&s.gym.success);
   flag(hint,'perfect',timed&&result.perfect);
-  text(hint,timed?result.mark+' · '+result.space:assist(s,meter));
+  text(hint,Teams.bench?'':timed?result.mark+' · '+result.space:assist(s,meter));
   flag(game,'not-ready',countdown>0||paused||ended);
   const stalled=linked&&lag>700&&!ended;
   show(signal,stalled);

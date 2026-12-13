@@ -1,6 +1,14 @@
 // Basketball tuning, in game units. These are design values, not league statistics.
 (() => {
  'use strict';
+ // On-ball containment and interior resistance. These are separate game
+ // ratings, so a strong shot blocker need not be a fast perimeter defender.
+ const defenseRatings=[
+  [88,91],[95,72],[90,64],[62,86],[96,79],[90,69],[81,99],[77,53],[83,78],[86,98],
+  [92,96],[98,78],[98,81],[74,46],[48,98],[53,99],[84,41],[85,71],[81,83],[72,74],
+  [78,80],[82,82],[99,87],[93,97],[78,99],[68,100],[57,75],[78,65],[65,39],[94,78],
+  [97,54],[80,48],[81,65],[76,51],[78,46],[100,89],[85,97],[59,87],[71,72]
+ ];
  const make=(id,identity,body,ratings,traits,offense,defense,heat)=>{
   const [name,full,en,team,no,role,color,mask='']=identity;
   const [cm,kg,build,arms,stride,footwork]=body;
@@ -11,6 +19,7 @@
   const [anthem,bonus,headline]=heat;
   return {id,name,full,en,team,no,role,color,mask,title:name+(mask?' · 觉醒':''),
    cm,kg,left:[1,3,11].includes(id),height,build,arms,stride,footwork,form,release,takeoff,passive,tip,
+   perimeter:defenseRatings[id][0],interior:defenseRatings[id][1],
    three,mid,finish,dunk,block,board,steal,handle,pace,off:move(offense),def:move(defense),
    heat:{label:anthem,bonus,description:headline}};
  };
@@ -56,7 +65,7 @@
   make(6,['戴维斯','安东尼·戴维斯','ANTHONY DAVIS','奇才',23,'护筐内线','#ff5366'],
    [208,115,1.085,1.135,1.075,'long'],[62,82,98,99,99,98,77,73,80],
    ['high',39,'reverse','遮天长臂','盖帽和摘板触点更高，篮下可反手补扣。'],
-   ['lob','反身空接',7,'挑球过人，从篮筐另一侧起跳反手扣进。'],
+   ['lob','反身空接',7,'从篮筐另一侧反手起跳，躲开正面的封盖。'],
    ['snatch','反手抓帽',8,'向球起跳，反手封盖。掌心正对来球时直接抓下。'],
    ['遮天蔽日','brow','提高弹跳和抓帽范围，篮下更容易补扣。']),
   make(7,['雷·阿伦','雷·阿伦','RAY ALLEN','凯尔特人',20,'底角射手','#6effb2'],
@@ -74,7 +83,7 @@
   make(9,['加内特','凯文·加内特','KEVIN GARNETT','凯尔特人',5,'篮板内线','#adff59'],
    [211,109,1.005,1.12,1.11,'long'],[55,91,96,98,97,99,75,72,79],
    ['high',38,'two','篮板领主','更大的争抢范围，起跳时优先摘下高空篮板。'],
-   ['hammer','双手重扣',7,'长步起跳，双手把球压进篮筐，挂框落地。'],
+   ['hammer','双手重扣',7,'近筐大步起跳，双手重扣。提前卡住路线能截停。'],
    ['swat','狼王护框',7,'跨步横扫高点，封盖后更快二次起跳。'],
    ['禁区咆哮','wolf','扩大扣篮和篮板范围，封盖后的落地恢复加快。']),
   make(10,['詹姆斯','勒布朗·詹姆斯','LEBRON JAMES','热火',6,'觉醒前锋','#ff4729','碳纤黑面'],
@@ -110,7 +119,7 @@
   make(15,['奥尼尔','沙奎尔·奥尼尔','SHAQUILLE O’NEAL','湖人',34,'强攻中锋','#ffd44c'],
    [216,147,1.315,1.09,1.08,'power'],[38,59,100,100,97,100,56,68,73],
    ['power',42,'crush','低位吨位','背打更省力、推进更强，站稳盯防时难被挤开。'],
-   ['crush','鲨鱼背打',7,'背身靠近后双脚起跳，双手将球砸入篮筐。'],
+   ['crush','鲨鱼背打',7,'背身挤出空间后双脚起跳，尝试双手重扣。'],
    ['anchor','巨鲨压顶',7,'迎着对手拔起，双掌把球压回地面。'],
    ['禁区统治','shark','强化扣篮抗盖帽能力，扩大补扣和卡位范围。']),
   make(16,['艾弗森','阿伦·艾弗森','ALLEN IVERSON','76人',3,'变向后卫','#ff4d65'],
@@ -236,7 +245,7 @@
   make(36,['字母哥','扬尼斯·阿德托昆博','GIANNIS ANTETOKOUNMPO','雄鹿',34,'长步前锋','#59ed8b'],
    [211,113,1.07,1.13,1.15,'long'],[68,82,100,100,97,98,89,90,97],
    ['power',36,'glider','大步流星','变向和突破距离更远，篮下更易完成长臂终结。'],
-   ['greek','跨步隔扣',7,'从远距离横跨两步，越过防守闪到另一侧重扣。'],
+   ['greek','跨步隔扣',7,'跨步变向绕开贴防，靠近篮筐后尝试隔扣。'],
    ['erasure','长臂追魂',7,'大步补防，在高处将球钉回篮下。'],
    ['希腊风暴','greek','进一步扩大冲筐距离和追帽覆盖。']),
   make(37,['约基奇','尼古拉·约基奇','NIKOLA JOKIC','掘金',15,'策应中锋','#ffc64d'],

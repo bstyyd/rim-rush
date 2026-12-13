@@ -7,7 +7,7 @@ const create=async (endpoint,first)=>{
  const client=new WebSocket(endpoint+'/duel',{origin:endpoint.replace('ws:','http:')});
  await once(client,'open');
  const ready=once(client,'message');
- client.send(first);
+ client.send(JSON.stringify(Array.isArray(first)?first:[first==='open'?'host':'join',first==='open'?1:first,'build']));
  const [reply]=await ready;
  return [client,JSON.parse(reply)]
 };
@@ -24,7 +24,7 @@ test('Wi-Fi relay pairs two guests, preserves order, rejects extra joins and rel
  const pair=once(a,'message');
  const [b,[guest,res]]=await create(endpoint,code);
  assert.equal(guest,'paired');assert.equal(res,code);
- assert.deepEqual(JSON.parse((await pair)[0]),['paired',code]);
+ assert.deepEqual(JSON.parse((await pair)[0]),['paired',code,1,0,'build']);
  const [,busy]=await create(endpoint,code);assert.match(busy[1],/已满/);
  const messages=[];
  let resolve;
@@ -34,7 +34,7 @@ test('Wi-Fi relay pairs two guests, preserves order, rejects extra joins and rel
  await complete;
  assert.deepEqual(messages,Array.from({length:150},(_,i)=>i));
  const answer=once(a,'message');b.send(JSON.stringify(['play',{t:'input'}]));
- assert.deepEqual(JSON.parse((await answer)[0]),['play',{t:'input'}]);
+ assert.deepEqual(JSON.parse((await answer)[0]),['play',{t:'input'},1]);
  const depart=once(a,'close');b.close();await depart;
  const [,late]=await create(endpoint,code);
  assert.match(late[1],/不存在/)
@@ -57,4 +57,42 @@ test('Wi-Fi tolerates delayed pongs and accepts regular game traffic as a heartb
  assert.equal(closed,1);
  client.readyState=WebSocket.CLOSED;
  pulse();assert.equal(closed,1)
+});
+
+test('Teams bind players to sockets, enforce versions and isolate recipients',{timeout:10000},async t=>{
+ const relay=openLan('127.0.0.1',0);t.after(()=>relay.stop());
+ await once(relay,'listening');
+ const url='ws://127.0.0.1:'+relay.address().port;
+ const host=new WebSocket(url+'/duel',{origin:url.replace('ws:','http:')});
+ await once(host,'open');
+ const inbox=[];
+ host.on('message',msg=>inbox.push(JSON.parse(msg)));
+ let next=once(host,'message');host.send(JSON.stringify(['host',5,'release-a']));
+ const [,code]=JSON.parse((await next)[0]);
+ const [,old]=await create(url,['join',code,'release-b']);
+ assert.match(old[1],/版本不同/);
+ const users=[];
+ for(let id=1;id<=9;id++){
+  const [c,hello]=await create(url,['join',code,'release-a']);
+  users.push(c);assert.deepEqual(hello,['paired',code,5,id,'release-a'])
+ }
+ const [,full]=await create(url,['join',code,'release-a']);assert.match(full[1],/已满/);
+ assert.equal(inbox.filter(m=>m[0]==='join').length,9);
+ const send=(ws,...frame)=>ws.send(JSON.stringify(frame));
+ next=once(host,'message');
+ send(users[6],'drop',1);
+ send(users[6],'play',{id:1,t:'input'},1);
+ assert.deepEqual(JSON.parse((await next)[0]),['play',{id:1,t:'input'},7]);
+ const got=users.map(u=>once(u,'message'));
+ send(host,'play',{private:true},3);
+ send(host,'play',{round:1});
+ for(const [i,[reply]] of (await Promise.all(got)).entries()){
+  assert.deepEqual(JSON.parse(reply),['play',i===2?{private:true}:{round:1},0])
+ }
+ next=once(host,'message');send(host,'lock',true);users[5].close();
+ assert.deepEqual(JSON.parse((await next)[0]),['part',6]);
+ const [,busy]=await create(url,['join',code,'release-a']);assert.match(busy[1],/已开始/);
+ next=once(host,'message');send(host,'lock',false);send(users[0],'play',{ok:1});await next;
+ const [u,last]=await create(url,['join',code,'release-a']);assert.equal(last[3],10);
+ const stopped=once(u,'close');host.close();await stopped
 });

@@ -41,12 +41,12 @@
  }
  function packState(s){
   const {owner,attack,shotClock,phase,wait,frame,period,time,score,winner,extra,serial,seed,next,last,release}=s;
-  return {owner,attack,shotClock,phase,wait,frame,period,time,winner,extra,serial,seed,next,last,release,
+  return {target:s.target,timed:s.timed,owner,attack,shotClock,phase,wait,frame,period,time,winner,extra,serial,seed,next,last,release,
    score:score.slice(),ball:{...s.ball},stats:s.stats.map(st=>pack(st,statKeys)),
    p:s.p.map(p=>[pack(p,playerKeys),p.cd.slice(),p.act&&{...p.act},p.buffer&&{...p.buffer}])}
  }
  function readState(v,ids){
-  if(!v||!pair(v.p)||!pair(v.score)||!pair(v.stats)||!v.score.every(n=>whole(n,13))||
+  if(!v||!pair(v.p)||!pair(v.score)||!pair(v.stats)||!H.validTarget(v.target)||typeof v.timed!=='boolean'||!v.score.every(n=>whole(n,v.target+2))||
      !whole(v.frame)||!whole(v.period)||!whole(v.serial)||!whole(v.time,Court.match)||!whole(v.wait,90)||
      !whole(v.shotClock,Court.clock)||!whole(v.seed,4294967295)||typeof v.extra!=='boolean'||
      !slot(v.attack)||![0,1,-1].includes(v.owner)||![null,0,1].includes(v.winner)||
@@ -64,7 +64,7 @@
       !Array.isArray(cd)||cd.length!==5||!cd.every(n=>whole(n,2000))||
       ![q.energy,q.hot,q.jumpCd,q.drib,q.cycle,q.drive,q.vx,q.vy].every(number)||
       !number(q.stamina)||q.stamina<0||q.stamina>100||!whole(q.rest,100)||!whole(q.chase,9)||
-      !whole(q.trait,100)||!whole(q.brake,90)||!whole(q.post,180)||!whole(q.postCd,90)||!whole(q.stance,60)||typeof q.tired!=='boolean'||typeof q.sprinting!=='boolean'||
+      !whole(q.trait,100)||!whole(q.brake,90)||!whole(q.post,180)||!whole(q.postCd,120)||!whole(q.stance,60)||!whole(q.runTicks,60)||!whole(q.exposed,60)||!bounded(q.pressure,101)||q.pressure<0||typeof q.tired!=='boolean'||typeof q.sprinting!=='boolean'||
       st.points!==v.score[i]||buffer!=null&&(!flat(buffer)||!buttons.includes(buffer.key)))return null;
    if(act!=null){
     const {origin,...fields}=act;
@@ -77,7 +77,7 @@
    p.push(Object.assign(q,{cd,act,buffer}));stats.push(st)
   }
   const {owner,attack,shotClock,phase,wait,frame,period,time,score,winner,extra,serial,seed,next,last,release}=v;
-  return {mode:'duel',owner,attack,shotClock,phase,wait,frame,period,time,score,winner,extra,serial,seed,next,
+  return {mode:'duel',target:v.target,timed:v.timed,owner,attack,shotClock,phase,wait,frame,period,time,score,winner,extra,serial,seed,next,
    last,release,stats,p,ball:b,events:[],gym:{...sample.gym},rack:{index:0,marks:[]}}
  }
  function copy(s){
@@ -127,7 +127,8 @@
   }
  }
  class Guest {
-  constructor(session,ids,now){
+  constructor(session,ids,now,side=1){
+   this.side=side;
    this.session=session;this.ids=ids.slice();this.at=now;this.tick=this.seq=this.ack=0;
    this.origin=null;this.remote={};this.pending=[];this.future=null;this.cd=0
   }
@@ -155,7 +156,8 @@
   advance(input){
    const s=this.future;
    if(!s||this.cd||s.phase!=='play'||s.frame-this.origin.frame>=16||this.origin.winner!==null)return;
-   H.step(s,this.remote,input)
+   if(this.side===0)H.step(s,input,this.remote);
+   else H.step(s,this.remote,input)
   }
   view(){
    const s=this.future,a=this.origin;

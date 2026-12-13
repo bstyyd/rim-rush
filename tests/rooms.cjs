@@ -55,6 +55,15 @@ async function run() {
     const {code, reason} = await state(a);
     assert.equal(reason, '');
     assert.match(code, /^\d{6}$/);
+    const stale = await browsers[1].newPage();
+    await stale.addScriptTag({path:path.resolve(__dirname,'../vendor/peerjs.min.js')});
+    const client = require('node:fs').readFileSync(path.resolve(__dirname,'../src/rooms.js'),'utf8');
+    await stale.addScriptTag({content:client.replace(/const revision = '[^']+';/,"const revision = 'old';")});
+    await connect(stale,code);
+    await stale.waitForFunction(()=>info.reason||info.ready);
+    assert.match((await state(stale)).reason,/版本不同/);
+    assert.equal((await state(a)).ready,0);await stale.close();
+    console.log('Outdated client rejected before occupying a slot');
     await connect(b, code);
     await Promise.all([ready(a), ready(b)]);
     console.log(cloud ? 'PeerJS Cloud' : 'Local signaling', 'paired two independent Chrome processes');

@@ -29,7 +29,7 @@ test('Only the 37 supplied players and two masked variants, with complete unique
   assert.ok(u.off.label&&u.def.label&&u.heat.label&&u.passive&&u.tip);
   assert.ok(Signatures.jumps[u.off.style]||Signatures.slams[u.off.style],u.off.style);
   assert.ok(Object.values(Signatures.defense).some(group=>group[u.def.style]),u.def.style);
-  for(const k of ['three','mid','dunk','finish','block','board','pace','handle','steal'])assert.ok(u[k]>=30&&u[k]<=100)
+  for(const k of ['three','mid','dunk','finish','block','board','pace','handle','steal','perimeter','interior'])assert.ok(u[k]>=30&&u[k]<=100)
  }
  for(const part of ['off','def','heat'])assert.equal(new Set(Players.map(p=>p[part].label)).size,39);
  for(const i of [0,1]){
@@ -64,12 +64,14 @@ test('Hundreds of precisely timed open shots from six court zones and 39 signatu
  for(const u of Players){
   for(const spot of [0,1,2,3,4,5])for(const key of ['shoot','skill']){
    const s=drill(u.id,spot);
-   const events=play(s,190,()=>[perfect(s.p[0],key)],s=>s.period!==1);
+   const events=play(s,190,t=>[s.owner===0&&t<96?perfect(s.p[0],key):{}],s=>s.period!==1);
    const tag=u.title+' '+spot+' '+key;
    if(key==='skill'){
     assert.equal(events.filter(e=>e.type==='special').length>=1,true,tag);
-    if(Signatures.slams[u.off.style]&&spot===5&&!s.stats[0].made){
-     assert.ok(events.some(e=>e.type==='range'),tag);continue
+    if(Signatures.slams[u.off.style]&&(spot===0||spot===5)){
+     assert.ok(events.some(e=>e.type==='range'),tag);
+     assert.equal(s.owner,0);assert.equal(s.stats[0].shots,0);
+     assert.ok(!events.some(e=>e.type==='takeoff'),tag);continue
     }
    }
    const rel=events.find(e=>e.type==='release');
@@ -204,7 +206,7 @@ test('Auto-rebound support leads into a catch, offensive putback and a real pres
  assert.ok(fx.some(e=>e.tag==='补扣'));
  assert.equal(s.stats[0].dunks,1);assert.equal(s.stats[0].offensive,1);
  const loose=create(2,7);loose.owner=-1;
- Object.assign(loose.ball,{mode:'free',z:20,x:680,y:14,last:0,age:8,missed:true});
+ Object.assign(loose.ball,{mode:'free',z:20,x:loose.p[0].x+18,y:14,last:0,age:8,missed:true});
  play(loose,110,()=>[{burst:true}],s=>s.owner>=0);
  assert.equal(loose.owner,0);assert.equal(loose.stats[0].rebounds,1);
  const steal=create(15,35,{seed:1});steal.p[0].shield=0;steal.p[1].x=steal.p[0].x+140;
@@ -218,7 +220,8 @@ test('14-second violation, game clock, golden goal, final shot in flight, first-
  play(s,60);assert.equal(s.owner,1);assert.equal(s.stats[0].loss,1);
  const overtime=create(0,13);overtime.time=1;step(overtime);
  assert.equal(overtime.extra,true);assert.equal(overtime.winner,null);
- play(overtime,200,t=>[{skill:!t}]);
+ overtime.p[0].x=Court.rim[0]-245;overtime.p[1].x=Court.mid;
+ play(overtime,200,()=>[perfect(overtime.p[0])]);
  assert.equal(overtime.winner,0);assert.equal(overtime.score[0],2);
  const buzzer=create(13,9);buzzer.time=Players[13].release+2;
  buzzer.score[1]=2;buzzer.stats[1].points=2;
@@ -226,7 +229,8 @@ test('14-second violation, game clock, golden goal, final shot in flight, first-
  assert.equal(buzzer.ball.mode,'flight');assert.equal(buzzer.winner,null);
  play(buzzer,200);assert.equal(buzzer.winner,0);assert.deepEqual(buzzer.score,[3,2]);
  const goal=create(0,1);goal.score[0]=9;goal.stats[0].points=9;
- play(goal,180,t=>[{skill:!t}]);assert.equal(goal.winner,0);
+ goal.p[0].x=Court.rim[0]-245;goal.p[1].x=Court.mid;
+ play(goal,180,()=>[perfect(goal.p[0])]);assert.equal(goal.winner,0);
  const ended=JSON.stringify(goal);
  play(goal,10);assert.equal(JSON.stringify(goal),ended)
 });

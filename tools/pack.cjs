@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
 const out=path.resolve(process.argv[2]||path.join(root,'dist','街球对决.html'));
 if(!out.endsWith('.html')||out===path.join(root,'index.html'))throw Error('Choose a separate .html output');
-const read=name=>fs.readFileSync(path.join(root,name),'utf8').replaceAll('\r\n','\n');
+const read=name=>fs.readFileSync(path.join(root,name.split('?')[0]),'utf8').replaceAll('\r\n','\n');
 const base64=name=>fs.readFileSync(path.join(root,name)).toString('base64');
 const inline=name=>'data:image/'+(name.endsWith('svg')?'svg+xml':'webp')+';base64,'+base64(name);
 const sheets=fs.readdirSync(path.join(root,'assets')).filter(f=>f.endsWith('.webp')&&!/^(?:mini|picks|opening)/.test(f));
@@ -15,7 +15,7 @@ const loader=script('window.rimStands="'+base64('assets/stands.mp3')+'";window.r
 // Use the same blobs for CSS and the asynchronous button decode checks.
 const iconStyles=script('for(const k of ["skills","ultimate","heat"]){document.documentElement.style.setProperty("--art-"+k,"url("+window.rimArt[k]+")")}');
 const licenses=['peerjs','qrcode'].map(key=>read('vendor/'+key+'.LICENSE')).join('\n');
-const html=read('index.html').replace(/<link rel="(?:preload|manifest|apple-touch-icon)".*\n/g,'')
+const html=read('index.html').replace('<script data-room=', '<script src=').replace(/<link rel="(?:preload|manifest|apple-touch-icon)".*\n/g,'')
  .replace(/(src|href)="(assets\/[^"]+)"/g,(_,a,n)=>a+'="'+inline(n)+'"')
  .replace(/<link rel="stylesheet" href="(.+?)">/g,(_,n)=>'<style>\n'+read(n).replace('url(assets/c0.webp)','none')
  .replace(/var\(--art-(skills|ultimate|heat),url\(assets\/\1\.webp\)\)/g,'var(--art-$1)')

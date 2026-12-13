@@ -45,7 +45,7 @@ async function run(){
     for(const u of roster){
      moves(u.id);
      if(modal.scrollHeight>modal.clientHeight+1||modal.scrollWidth>modal.clientWidth+1||
-       document.querySelectorAll('.ability').length!==4||document.querySelectorAll('.ratings b').length!==9)bad.push([u.id,modal.scrollHeight-modal.clientHeight])
+       document.querySelectorAll('.ability').length!==4||document.querySelectorAll('.ratings b').length!==11)bad.push([u.id,modal.scrollHeight-modal.clientHeight])
     }
     hide();return bad
    });

@@ -77,7 +77,17 @@ async function run(){
   const before=await b.evaluate(()=>link.origin.frame);
   await b.waitForFunction(x=>link.origin.frame>x+5,before);await b.keyboard.press('h');
   console.log('Guest sprint, host post toggle and non-pausing online guide confirmed.');
+  // The long signature must end outside the restricted area. Continue with
+  // a second move using the same touch controls as a local game.
   await a.tap('#skill');
+  await a.waitForFunction(()=>state.p[0].act?.kind==='dash');
+  await both(pg=>pg.waitForFunction(()=>!state.p[0].act&&state.p[0].cd[3]>0&&state.p[0].cd[1]===0&&state.owner===0));
+  assert.equal(await a.evaluate(()=>state.stats[0].shots),0);
+  // Time an open mid-range jumper. Room seeds differ on purpose, so
+  // a blind auto-finish cannot be assumed to score in every game.
+  await a.keyboard.down('j');
+  const target=await a.evaluate(()=>roster[choices[0]].release);
+  await a.waitForTimeout(target*1000/60-5);await a.keyboard.up('j');
   await both(pg=>pg.waitForFunction(()=>state.score[0]===2&&state.owner===1));
   // Watch the actual guest button duration survive both legs of the delay.
   await b.evaluate(()=>{

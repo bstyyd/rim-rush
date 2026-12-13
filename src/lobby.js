@@ -2,7 +2,11 @@
 const lobby=$('#lobby'),game=$('#game'),modal=$('#modal'),sheet=$('#sheet'),notice=$('#notice');
 let choices=[0,1], editSide=0, difficulty=0, muted=false, toastTimer;
 
-let series=[0,0];
+let roundSeed=1;
+const newSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]||1;
+let series=[0,0],matchRules=Hoops.rules(),savedRules=null;
+const rulesEqual=(a,b)=>Relay.validRules(a)&&Relay.validRules(b)&&a.target===b.target&&a.timed===b.timed;
+const ruleText=r=>'先得 '+r.target+' 分'+(r.timed?' · 90 秒':' · 不限时');
 let conn=null, seat=0, linked=false, code='', ready=[false,false], cpuPick=1, session=0;
 let playing=false, paused=false, ended=false, state=null, countdown=0;
 const sound=(k,three=false)=>window.Sfx?.play(k,three);
@@ -23,7 +27,7 @@ function popup(title,html,exit=hide){
  modal.scrollTop=0;
 }
 
-const rateNames=[['three','三分'],['mid','中投'],['finish','终结'],['dunk','扣篮'],['block','盖帽'],['board','篮板'],['steal','抢断'],['handle','控球'],['pace','速度']];
+const rateNames=[['three','三分'],['mid','中投'],['finish','终结'],['dunk','扣篮'],['block','盖帽'],['board','篮板'],['steal','抢断'],['handle','控球'],['pace','速度'],['perimeter','外防'],['interior','内防']];
 const spots=['弧顶三分','侧翼中投','篮下扣篮','近筐上篮','底角三分','超远三分'];
 const infoOf=p=>p.team+(p.no!==''?' · '+p.no+' 号':'')+'　'+p.cm+' cm';
 let drawing=0,previewCleanup=null;
@@ -129,11 +133,11 @@ function explain(){
  const done=match?resume:hide;
  const k=(key,word)=>'<kbd>'+key+'</kbd> '+word;
  const rows=[
-  ['WASD','移动 · Shift 冲刺','方向键也能移动。按住 Shift 或摇杆推到外圈冲刺，停冲后自动回气。'],
+  ['WASD','移动 · Shift 冲刺','方向键也能移动。手机固定轮盘轻推走、推到外圈冲，可切换走或冲。停冲后自动回气。'],
   ['J','投篮 / 盖帽','也可用空格。按住投篮，进入绿区时松手。防守等收球再起跳，落后可冲刺追帽。'],
   ['K','变向 / 盯防','贴身点按可摆脱，起跳前点按可虚晃。防守按住自动跟防，站稳能挡直线突破。'],
-  ['L','背打 / 背身护球','持球点一次进入背打，再点退出。朝篮下推进，K 转身过人，J 翻身跳投，内线近筐能勾手。'],
-  ['U','冲筐 / 抢断','体力够、路线空时能扣篮。防守要等球运到身前、接近地板再掏。抢空后收手较慢。'],
+  ['L','背打 / 背身护球','持球点按切换背身。K 转身，J 翻身或近筐勾手。被站稳顶住会失衡，压力升高就要及时出手或转身。'],
+  ['U','冲筐 / 抢断','体力足、近筐、路线空才能扣，强起可能扣飞。防守绕到侧面，等低运球或失衡再掏。'],
   ['I','招牌动作','随球权切换进攻和防守招牌，冷却各自计算。跳投类招牌也可以按住精投。'],
   ['O','热手','金色能量攒满后开启 9 秒。青色冲刺条独立，见底后回到刻度处才能再冲刺。'],
   ['K + J','篮板','球离手后按住 K 卡位，点 J 起跳摘板。进攻方靠近篮下可点 U 抢板补扣。']
@@ -143,7 +147,7 @@ function explain(){
  const item=([key,n,t])=>'<div><b>'+k(key,n)+'</b><p>'+t+'</p></div>';
  const me=roster[choices[seat]];
  const rules=rack?'三分挑战不用移动。每点 5 球，花球 2 分，60 秒挑战满分 30 分。':
-  '先得 11 分或 90 秒结束时领先即胜。每次进攻 14 秒，平分加赛一球。';
+  ruleText(match&&state.mode==='duel'?state:matchRules)+'。每次进攻 14 秒，投篮碰筐后抢到前板有 10 秒。内防影响顶防、护筐，外防影响跟防、干扰。球在筐上、圆柱内或仍可入筐的下落球被触碰，守方干扰判给投篮分值，攻方干扰换球权。';
  const extra=!rack?'<p class="nowSkill"><strong>'+me.name+' · '+me.passive+'</strong>　'+me.tip+'</p>':'';
  const tabs=rack?'':'<nav id="guideTabs" aria-label="指南分类">'+['移动与背打','技能与篮板','赛制与天赋'].map((n,i)=>
   '<button data-guide="'+i+'" aria-pressed="'+(i===0)+'">'+n+'</button>').join('')+'</nav>';
@@ -197,10 +201,11 @@ function changeMap(id,send=false){
  $('#mapPick img').src=file;
  $('#mapPick span').textContent=stages[stage];
  paintBackdrop();
- if(send&&linked&&!seat)conn.send({t:'map',stage})
+ if(send&&Teams.active)Teams.change({map:stage});
+ else if(send&&linked&&!seat)sendSetup()
 }
 function maps(){
- if(linked&&seat)return toast('球场由房主选择');
+ if(linked&&(Teams.active?!Teams.host:seat))return toast('球场由房主选择');
  if(ready[seat])return toast('请先取消准备');
  popup('选择球场','<div id="maps">'+stages.map((name,i)=>'<button class="mapCard '+(stage===i?'chosen':'')+'" data-stage="'+i+'"><img alt="" src="'+mediaUrl('c'+i)+'"><b>'+name+'</b></button>').join('')+'</div>'+
  '<button id="randomMap" class="secondary">'+icon('shuffle')+'随机球场</button>');
@@ -289,6 +294,10 @@ function refresh(){
  $('#rival').textContent=linked?(seat?'我方 2P':'好友'):'对手';
  $('#level span').textContent=modes[difficulty][0];
  $('#level').hidden=linked;
+ $('#rules').hidden=training()&&!linked;
+ $('#rules').textContent=matchRules.target+' 分';
+ $('#rules').title=ruleText(matchRules);
+ $('.actions').classList.toggle('practice',!linked&&training());
  $('.actions').classList.toggle('linked',linked);
  $('#play').innerHTML=icon('play')+(linked?(ready[seat]?'取消准备':'准备开球'):training()?'进入练习':'单人开球');
  $('#online').innerHTML=icon(linked?'close':'duo')+(linked?'退出房间':'好友联机');
@@ -320,12 +329,14 @@ wire('#full',async()=>{
 });
 
 const joystick=$('#joystick');
-const prefs={music:true,track:-1,musicVolume:47,fxVolume:84,haptic:false,pad:0,sensitivity:1,detail:'auto',assist:true,keyMode:'auto'};
+const prefs={music:true,track:-1,musicVolume:47,fxVolume:84,haptic:false,pad:0,sensitivity:1,detail:'auto',assist:true,keyMode:'auto',pace:'auto'};
 const keyModes={auto:'自动',on:'常显',off:'隐藏'};
 const padSizes=['标准','大','小'];
 const canBuzz=typeof navigator.vibrate==='function'&&navigator.maxTouchPoints>0;
 try{
  const saved=JSON.parse(localStorage.getItem('rim-rush-settings')||'{}');
+ if(Relay.validRules(saved.rules))matchRules=Hoops.rules(saved.rules);
+ if(['auto','walk','sprint'].includes(saved.pace))prefs.pace=saved.pace;
  muted=saved.muted===true;prefs.music=saved.music!==false;prefs.haptic=canBuzz&&saved.haptic===true;
 
   if(Number.isInteger(saved.track)&&Deck.tracks[saved.track])prefs.track=saved.track;
@@ -346,7 +357,7 @@ if(new URLSearchParams(location.search).get('keys')==='1'){
 }
 game.dataset.pad=String(prefs.pad);
 function remember(){
- try{localStorage.setItem('rim-rush-settings',JSON.stringify({...prefs,track:prefs.track===-2?-1:prefs.track,muted}))}catch{}
+ try{localStorage.setItem('rim-rush-settings',JSON.stringify({...prefs,rules:savedRules||matchRules,track:prefs.track===-2?-1:prefs.track,muted}))}catch{}
 }
 function setMute(value){
  muted=value;window.Sfx?.mute(muted);
@@ -421,7 +432,7 @@ function updateOfflineLabel(){
  label.textContent=offlineNote;label.disabled=!offlineAction;label.onclick=offlineAction
 }
 function settingsMenu(){
- popup('游戏设置',settingsRow()+'<p>左侧空白处也能拉出摇杆。自动画质不改变操作和判定速度。<br>'+$('#releaseVersion').textContent+'　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
+ popup('游戏设置',settingsRow()+'<p>左侧固定轮盘内圈走、外圈冲。上方可锁定行走或冲刺。自动画质不改变判定速度。<br>'+$('#releaseVersion').textContent+'　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
  feedbackMenu();updateOfflineLabel();wire('#doneSettings',hide)
 }
 wire('#settings',settingsMenu);
@@ -455,6 +466,48 @@ function levelMenu(){
  })
 }
 wire('#level',levelMenu);
+function sendSetup(){
+ ready=[false,false];offer=null;
+ conn.send({t:'setup',stage,rules:matchRules});refresh()
+}
+function openRules(){
+ const locked=linked&&(Teams.active?!Teams.host:seat!==0);
+ if(locked)return toast('房主设置 · '+ruleText(matchRules));
+ if(offer)return toast('正在同步本场规则');
+ const list=[3,5,7,11,15,21];
+ popup(Teams.active?'每轮抢分':'对局规则','<div id="ruleForm">'+
+  '<div class="ruleChoices">'+list.map(n=>'<button data-goal="'+n+'">'+n+' 分</button>').join('')+'</div>'+
+  '<label>自定义目标　<span>1 – 99 分</span><input type="number" step="1" inputmode="numeric" min="1" max="99" id="goal" value="'+matchRules.target+'"></label>'+
+  '<label for="timed">90 秒限时<input type="checkbox" id="timed"></label>'+
+  '<p id="ruleInfo"></p><button class="primary" id="applyRules">确认赛制</button></div>');
+ const input=$('#goal'),time=$('#timed'),apply=$('#applyRules');
+ time.checked=matchRules.timed;
+ const show=()=>{
+  const n=input.valueAsNumber;
+  apply.disabled=!Hoops.validTarget(n);
+  for(const b of sheet.querySelectorAll('[data-goal]'))b.setAttribute('aria-pressed',Number(b.dataset.goal)===n);
+  $('#ruleInfo').textContent=apply.disabled?'请输入 1 到 99 之间的整数。':
+   (Teams.active?'每轮先得 ':'先得 ')+n+' 分获胜。'+(time.checked?'到时领先者胜，平分加赛一球。':'不限总时长，每次进攻 14 秒。')+
+   (linked?'修改后需重新准备。':'')
+ };
+ input.oninput=()=>{time.checked=false;show()};
+ for(const b of sheet.querySelectorAll('[data-goal]'))b.onclick=()=>{
+  input.value=b.dataset.goal;time.checked=false;show()
+ };
+ time.onchange=show;show();
+ apply.onclick=()=>{
+  if(!Hoops.validTarget(input.valueAsNumber))return;
+  const r=Hoops.rules({target:input.valueAsNumber,timed:time.checked});
+  hide();sound('select');
+  if(Teams.active)return Teams.change({rules:r});
+  const changed=!rulesEqual(matchRules,r);
+  matchRules=r;
+  if(linked&&changed)sendSetup();else refresh();
+  if(!linked)remember()
+ };
+ input.onkeydown=e=>{if(e.key==='Enter')apply.click()}
+}
+wire('#rules',openRules);
 function landscape(){
  if(!navigator.maxTouchPoints||!document.fullscreenEnabled||document.fullscreenElement)return;
  document.documentElement.requestFullscreen({navigationUI:'hide'}).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});
@@ -484,6 +537,22 @@ function phoneWelcome(){
 }
 // Keep the public signaling library off the initial path. The local relay
 // never uses it. A cancelled join must stay cancelled if loading finishes late.
+// Keep the relay UI off the first-paint path on metered mobile links.
+globalThis.Teams={active:false,bench:false};
+let teamLibrary=null;
+function requestTeams(){
+ if(Teams.enter)return Promise.resolve(true);
+ if(!teamLibrary)teamLibrary=new Promise(resolve=>{
+  const script=document.createElement('script');
+  script.src=$('script[data-room]').dataset.room;
+  script.onload=script.onerror=()=>{
+   if(!Teams.enter){script.remove();teamLibrary=null}
+   resolve(!!Teams.enter)
+  };
+  document.head.appendChild(script)
+ });
+ return teamLibrary
+}
 let peerLibrary=null;
 function requestPeer(){
  if(Rooms.lan||window.Peer)return Promise.resolve(true);
@@ -504,13 +573,19 @@ function roomMenu(initial='',msg=''){
  const numberPad=touch?'<div id="digits" aria-label="房间号键盘">'+
    ['1','2','3','4','5','6','7','8','9','清空','0','退格'].map(k=>'<button type="button">'+k+'</button>').join('')+'</div>':'';
  popup(Rooms.lan?'同一 Wi-Fi 联机':'好友联机','<div id="roomForm"><div class="column"><p id="hint"></p>'+
+  '<div id="format" aria-label="房间人数"><button data-size="1" aria-pressed="true">1v1</button><button data-size="3" aria-pressed="false">3v3 擂台</button><button data-size="5" aria-pressed="false">5v5 擂台</button></div>'+
   '<button class="primary" id="create">创建房间</button><label for="number">已有房间号</label>'+
   '<input id="number" aria-label="六位房间号" inputmode="'+(touch?'none':'numeric')+'" maxlength="6" placeholder="输入 6 位房间号" autocomplete="off">'+
   '<button class="secondary" id="join">加入房间</button></div>'+numberPad+'</div>');
  const field=$('#number');
- const hint=Rooms.lan?'两台设备打开同一个局域网网址后，分享房间号或扫码加入。':
-  location.protocol==='file:'?'两人打开游戏文件并连接网络，用 6 位房间号加入。':'建房后可扫码或分享邀请链接。双方选好球员后点准备。';
+ const hint=Rooms.lan?'同一 Wi-Fi 下，打开同一个网址，凭房间号加入。':
+  location.protocol==='file:'?'打开同一版本，联网后用 6 位房间号加入。':'选赛制开房，或用房间号加入。可扫码或分享链接。';
  $('#hint').textContent=msg||(initial?'收到房间邀请，点击「加入房间」即可进入。':hint);
+ if(msg&&/版本不同|更新游戏/.test(msg)&&!Rooms.lan&&location.protocol!=='file:'){
+  const refreshBuild=document.createElement('a');
+  refreshBuild.textContent='检查更新';refreshBuild.href=new URL('play.html',location.href).href;
+  $('#hint').append(' ',refreshBuild)
+ }
  field.value=initial;
  const show=()=>$('#join').classList.toggle('ready',field.value.length===6);
  field.oninput=()=>{field.value=field.value.replace(/\D/g,'').slice(0,6);show()};
@@ -524,7 +599,14 @@ function roomMenu(initial='',msg=''){
   sound('tap');show()
  };
  show();
- wire('#create',()=>connect(''));
+ let size=1;
+ for(const b of document.querySelectorAll('#format button'))b.onclick=()=>{
+  size=Number(b.dataset.size);
+  if(size>1)requestTeams();
+  for(const el of document.querySelectorAll('#format button'))el.setAttribute('aria-pressed',el===b);
+  $('#hint').textContent=size===1?hint:'选队轮流单挑，胜者留场。房主可开启电脑补位。'
+ };
+ wire('#create',()=>connect('',size));
  wire('#join',()=>{
   const n=field.value.trim();
   if(!/^\d{6}$/.test(n)){$('#hint').textContent='请输入 6 位数字';if(!touch)field.focus();return}
@@ -552,17 +634,23 @@ function meterPing(stamp){
 function leaveRoom(msg){
  clearInterval(netTimer);probe=roundtrip=0;$('#delay').hidden=true;$('#delay').textContent='';
  conn?.close();conn=null;
- if(linked){choices=[choices[seat],cpuPick];if(choices[1]===choices[0])choices[1]=choices[0]?0:1}
+ const mine=Teams.active?Teams.exit():choices[seat];
+ if(savedRules)matchRules=savedRules;
+ savedRules=null;
+ if(linked){choices=[mine,cpuPick];if(choices[1]===choices[0])choices[1]=choices[0]?0:1}
  linked=false;seat=editSide=0;ready=[false,false];code='';
  home();if(msg)roomMenu('',msg)
 }
-async function connect(n){
+function invitation(){
+ if(location.protocol==='file:')return code;
+ const url=new URL(Rooms.lan?'./':'play.html',location.href);
+ url.search='';url.hash='room='+code;
+ return url.href
+}
+async function connect(n,size=1){
  const localFile=location.protocol==='file:';
  code=n;seat=n?1:0;cpuPick=choices[1];
- const roomLink=()=>{
-  const url=new URL(location.href);url.search='';url.hash='room='+code;
-  return localFile?code:url.href
- };
+ const roomLink=invitation;
  popup(n?'加入房间':'创建房间','<div id="waiting"><div class="column"><div id="roomCode" class="big"></div><p id="linkStatus">正在连接房间服务…</p>'+
   '<button id="copy" hidden class="primary">'+icon('copy')+(localFile?'复制房间号':'复制邀请链接')+'</button><button id="cancel" class="secondary">取消</button>'+
   '</div><div id="inviteQR" hidden></div></div>',()=>leaveRoom());
@@ -580,29 +668,31 @@ async function connect(n){
    if($('#copy'))$('#copy').textContent=localFile?'房间号已复制':'邀请链接已复制'
   }catch{if($('#linkStatus'))$('#linkStatus').textContent='复制失败，请分享上方房间号'}
  });
- if(!Rooms.lan&&!window.Peer){
+ if((!Rooms.lan&&!window.Peer)||((size>1||n)&&!Teams.enter)){
   const entry=$('#waiting');
   $('#linkStatus').textContent='正在载入联机模块…';
-  const loaded=await requestPeer();
+  const loaded=await Promise.all([requestPeer(),size>1||n?requestTeams():true]);
   if(!entry.isConnected||!modal.open)return;
-  if(!loaded){leaveRoom('联机模块载入失败，请检查网络后重新建房或加入');return}
+  if(!loaded.every(Boolean)){leaveRoom(Teams.stale?'游戏版本不同，请更新游戏后再开房':'联机模块载入失败，请检查网络后重新建房或加入');return}
  }
  let handle;
  try{
-  handle=Rooms.open({code:n,onStatus(msg,num){
+  handle=Rooms.open({code:n,size,onStatus(msg,num){
    if(!$('#linkStatus'))return;
    $('#linkStatus').textContent=msg;
    if(num&&!n){
     code=num;$('#roomCode').textContent=num;$('#copy').hidden=false;
     if(!localFile&&window.qrcode)drawCode($('#inviteQR'),roomLink(),'好友扫码加入')
    }
-  },onOpen(num){
+  },onOpen(num,count,id){
    code=num;linked=true;editSide=seat;ready=[false,false];session=0;series=[0,0];
+   savedRules=matchRules;
+   if(count>1){Teams.enter(count,id);return}
    if(seat)choices=[0,choices[0]];
    hide();focusPlayer();refresh();sound('select');
    clearInterval(netTimer);netTimer=setInterval(ping,2400);queueMicrotask(ping);
-   queueMicrotask(()=>{handle.send({t:'pick',id:choices[seat]});if(!seat)handle.send({t:'map',stage})})
-  },onClose(msg){if(!handle||conn===handle)leaveRoom(msg)},onData:receive});
+   queueMicrotask(()=>{handle.send({t:'pick',id:choices[seat]});if(!seat)sendSetup()})
+  },onJoin:id=>Teams.join(id),onPart:id=>Teams.part(id),onClose(msg){if(!handle||conn===handle)leaveRoom(msg)},onData:receive});
   conn=handle
  }catch{leaveRoom('联机模块未能启动，请用新版浏览器重试')}
 }
@@ -612,19 +702,19 @@ let offer=null, offerNo=0;
 function toggleReady(){
  if(offer)return;
  ready[seat]=!ready[seat];
- conn.send({t:'ready',on:ready[seat],id:choices[seat]});
+ conn.send({t:'ready',on:ready[seat],id:choices[seat],rules:matchRules,stage});
  refresh();sound('tap');checkStart()
 }
 function checkStart(){
  if(seat||!ready.every(Boolean)||playing||offer)return;
- offer={no:++offerNo,pair:choices.slice(),session:session+1,stage};
+ offer={no:++offerNo,pair:choices.slice(),session:session+1,stage,rules:matchRules,seed:newSeed()};
  $('#play').textContent='正在同步…';
  conn.send({t:'offer',...offer})
 }
 function startMessage(m){
  if(seat&&m.t==='offer'&&Number.isSafeInteger(m.no)&&m.session===session+1){
   const ok=ready[1]&&Array.isArray(m.pair)&&m.pair.length===2&&m.pair.every(validId)&&
-   m.pair[1]===choices[1]&&Number.isInteger(m.stage)&&!!stages[m.stage];
+   Number.isInteger(m.seed)&&m.seed>0&&m.seed<=4294967295&&rulesEqual(m.rules,matchRules)&&m.stage===stage&&m.pair[1]===choices[1]&&Number.isInteger(m.stage)&&!!stages[m.stage];
   if(ok){offer=m;$('#play').textContent='正在同步…'}
   conn.send({t:'ack',no:m.no,ok,session:m.session,id:choices[1],ready:ready[1]});
  }
@@ -640,7 +730,7 @@ function startMessage(m){
   }
   if(!conn.send({t:'start',no:offer.no,session:offer.session}))return
  }else if(!seat||m.t!=='start')return;
- choices=offer.pair;session=offer.session;changeMap(offer.stage);offer=null;start()
+ roundSeed=offer.seed;choices=offer.pair;matchRules=Hoops.rules(offer.rules);session=offer.session;changeMap(offer.stage);offer=null;start()
 }
 
 const validId=v=>Number.isInteger(v)&&v>=0&&v<roster.length;
@@ -648,8 +738,10 @@ function commonMessage(m){
  if(m.t==='ping'&&Number.isFinite(m.probe)){conn.send({t:'pong',probe:m.probe});return true}
  if(m.t==='pong'){meterPing(m.probe);return true}
  if(!playing){
-  if(seat&&m.t==='map')changeMap(m.stage);
-  if((m.t==='pick'||m.t==='ready')&&validId(m.id)){
+  if(seat&&m.t==='setup'&&Relay.validRules(m.rules)&&Number.isInteger(m.stage)&&stages[m.stage]){
+   ready=[false,false];offer=null;matchRules=Hoops.rules(m.rules);changeMap(m.stage);refresh()
+  }
+  if((m.t==='pick'||m.t==='ready'&&rulesEqual(m.rules,matchRules)&&m.stage===stage)&&validId(m.id)){
    choices[1-seat]=m.id;ready[1-seat]=m.t==='ready'&&m.on===true;refresh();checkStart()
   }
   if(['offer','ack','start'].includes(m.t))startMessage(m);

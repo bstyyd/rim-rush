@@ -3,8 +3,9 @@ const STEP=Controls.STEP;
 let lastTime=0,accum=0,previous=null,link=null,finishTimer=0;
 let errors=null,clockAlert=0;
 const controls=Controls.install({
- game,joystick,pad:$('#pad'),keyMode:prefs.keyMode,
- ready:()=>playing&&!paused&&!ended&&!modal.open,
+ game,joystick,pad:$('#pad'),keyMode:prefs.keyMode,paceMode:prefs.pace,
+ paceChanged:mode=>{prefs.pace=mode;remember();sound('tap')},
+ ready:()=>playing&&!Teams.bench&&!paused&&!ended&&!modal.open,
  enabled:key=>(state?.mode!=='rack'||key==='shoot')&&(key!=='post'||state?.owner===seat),
  help:()=>{
   if(ended)return false;
@@ -25,16 +26,16 @@ function start(mode){
  playing=true;paused=ended=false;previous=errors=null;clockAlert=0;
  lobby.hidden=true;game.hidden=false;document.body.classList.add('in-game');
  const now=performance.now();
- link=linked?(seat?new RoomSync.Guest(session,choices,now):new RoomSync.Host(session,now)):null;
+ link=Teams.active?Teams.begin(now):linked?(seat?new RoomSync.Guest(session,choices,now):new RoomSync.Host(session,now)):null;
  if(linked)mode='duel';
  else mode=mode==='rack'?'rack':training()?'gym':'duel';
- const seed=linked?(0x84bad+Math.imul(session,714107))>>>0:Math.floor(Math.random()*4294967295);
- state=Hoops.create(...choices,{mode,first:linked?(session-1)%2:0,gym:gymOptions,seed});
+ const seed=linked?roundSeed:Math.floor(Math.random()*4294967295);
+ state=Hoops.create(...choices,{...matchRules,mode,first:Teams.active?Teams.first:linked?(session-1)%2:0,gym:gymOptions,seed});
  state.cpu=!linked;
  countdown=mode==='gym'?0:108;
  HUD.init(state);Renderer.reset();
  HUD.update(state,null,0);
- Renderer.paint(state,0,seat,countdown);
+ Renderer.paint(Teams.bench?{...state,observing:true}:state,0,seat,countdown);
  accum=0;lastTime=performance.now();sound('start')
 }
 function home(){
@@ -79,7 +80,8 @@ function gameEvent(e){
   case 'slam':sound('land');pulse(36);break;
   case 'basket':sound(e.swish?'swish':'basket',e.three);if(who&&!e.dunk)pulse(22);break;
   case 'overtime':toast('加时 · 下一球决胜');sound('start');break;
-  case 'turn':sound('whistle');break
+  case 'tip':sound('catch');break;
+  case 'turn':case 'violation':sound('whistle');break
  }
  Renderer.event(e,state)
 }
@@ -94,6 +96,7 @@ function recordRack(points){
 function finish(){
  if(ended||!playing||state.winner===null)return;
  ended=true;controls.reset();game.classList.add('not-ready');$('#signal').hidden=true;
+ if(Teams.active)return Teams.finishRound();
  const rack=state.mode==='rack',win=state.winner;
  const won=win===seat;
  if(linked)series[win]++;
@@ -105,7 +108,7 @@ function finish(){
   const id=choices[win],{sprite,flip}=matchupArt(id,win,compactArt);
   const photo=sprite.complete&&sprite.naturalWidth?sprite:faceAt(id);
   const text=rack?state.score[0]+' / 30 分':won?'对决胜利':'对决失利';
-  const end=rack?'三分挑战':state.extra?'加时决胜':state.score[win]>=Court.target?'率先达标':'终场';
+  const end=rack?'三分挑战':state.extra?'加时决胜':state.score[win]>=state.target?'率先达标':'终场';
   const score=rack?best+'　'+roster[id].title:linked?scoreline():stages[stage]+'　·　'+modes[difficulty][0];
   const st=state.stats[seat];
   const info=rack?[[st.made+' / '+st.shots,'投中 / 出手'],[st.perfect,'完美出手'],[st.best,'最高连中']]:
@@ -143,7 +146,7 @@ function pauseMenu(){
   rack?'<p>60 秒内每个点位投 5 球，花球计 2 分。按住投篮，白线进绿区时松手。</p>':
   '<p class="mySkill"><strong>'+me.off.label+'</strong>　'+me.off.description+'<br><strong>'+me.def.label+'</strong>　'+me.def.description+'</p>';
  popup(linked?'好友对决':gym?'练习场':rack?'三分挑战':'已暂停',
-  (linked?'<p>'+scoreline()+'　'+latencyText()+'　联机仍在继续，退出将结束双方对局。</p>':'')+extra+settingsRow()+
+  (Teams.active?'<p>'+Teams.caption()+' · '+ruleText(state)+'。'+(Teams.host?'房主退出将解散房间。':'退出将失去席位。')+'</p>':linked?'<p>'+scoreline()+'　'+latencyText()+'　联机仍在继续，退出将结束双方对局。</p>':'')+extra+settingsRow()+
   '<div class="buttons"><button class="primary" id="resume">继续游戏</button><button class="secondary" id="how">操作按键</button><button class="secondary" id="quit">'+(linked?'退出房间':'返回选人')+'</button></div>',resume);
  feedbackMenu();
  if(gym){
@@ -215,13 +218,16 @@ function present(s,k,dt){
  const ball=blend(prev?.ball.mode===s.ball.mode?prev.ball:null,s.ball,errors?.ball);
  return {...s,p,ball,visualFrame:prev?Motion.mix(prev.frame,s.frame,k):s.frame}
 }
-function receive(m){
- if(!linked||!m||typeof m!=='object'||commonMessage(m))return;
+function receive(m,from){
+ if(!linked||!m||typeof m!=='object')return;
+ if(Teams.active)return Teams.receive(m,from);
+ if(commonMessage(m))return;
  if(!playing||m.session!==session)return;
  if(m.t==='back'&&ended){home();return}
  if(ended||!link)return;
  const now=performance.now();
  if(!seat){link.receive(m,now);return}
+ if(!rulesEqual(m.s,matchRules))return;
  const data=link.receive(m,now);
  if(!data)return;
  const before=state;
@@ -233,6 +239,7 @@ function receive(m){
 }
 function step(at){
  const held=controls.read(at);
+ if(Teams.active)return Teams.step(at,held);
  if(countdown>0){
   countdown--;
   if(countdown===72||countdown===36)sound('timer');
@@ -267,6 +274,7 @@ function step(at){
  if(previous.period!==state.period)errors=null;
  if(!ended&&state.winner!==null)finish()
 }
+let lastWatch=0;
 function loop(){
  requestAnimationFrame(loop);
  mixAudio();
@@ -278,6 +286,9 @@ function loop(){
   step(now-accum)
  }
  if(!playing)return;
+ if(Teams.bench&&now-lastWatch<1000/24)return;
+ const drawMs=Teams.bench?Math.min(160,now-lastWatch):elapsed;
+ lastWatch=now;
  const act=state.p[seat].act;
  let age=null;
  if(act?.kind==='shot'&&!act.released&&act.chosen<0){
@@ -287,8 +298,9 @@ function loop(){
  const alert=state.mode==='duel'&&state.owner===seat&&state.phase==='play'?Math.ceil(state.shotClock/60):0;
  if(alert>0&&alert<=3&&alert!==clockAlert)sound('timer');
  clockAlert=alert;
- const s=present(state,Math.min(1,accum/STEP),elapsed);
- Renderer.paint(s,elapsed,seat,countdown,ended,age);
+ const s=present(state,Math.min(1,accum/STEP),drawMs);
+ if(Teams.bench)s.observing=true;
+ Renderer.paint(s,drawMs,seat,countdown,ended,age);
  HUD.update(state,age,link?now-link.at:0)
 }
 if(compactArt)previewIcons(true);

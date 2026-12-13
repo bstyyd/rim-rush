@@ -9,8 +9,8 @@
 <link rel="icon" href="assets/logo.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon192.png">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="battle.css">
+<link rel="stylesheet" href="style.css?rr=3.0.0-d9d788a8c895">
+<link rel="stylesheet" href="battle.css?rr=3.0.0-d9d788a8c895">
 </head>
 <body>
  <aside id="opening" role="status">
@@ -45,7 +45,7 @@
  </script>
 <main id="lobby">
  <header>
-  <h1><img src="assets/logo.svg" alt=""><span>街球<em>对决</em></span><small>RIM RUSH</small><i id="releaseVersion">v2.3.3</i></h1>
+  <h1><img src="assets/logo.svg" alt=""><span>街球<em>对决</em></span><small>RIM RUSH</small><i id="releaseVersion">v3.0.0</i></h1>
   <nav>
    <button id="settings" data-icon="gear" aria-label="游戏设置"></button>
    <button id="help" data-icon="book" aria-label="操作按键和玩法说明" title="操作按键 (H)" aria-keyshortcuts="H">操作按键<kbd>H</kbd></button>
@@ -78,19 +78,23 @@
   </div>
   <div class="actions">
    <button id="level" data-icon="cpu"><span>入门</span><i></i></button>
+   <button id="rules" aria-label="设置获胜分数">11 分</button>
    <button id="play" class="gold" data-icon="play">单人开球</button>
    <button id="shootout" data-icon="shoot">三分挑战</button>
    <button id="online" class="violet" data-icon="duo">好友联机</button>
   </div>
  </section>
 </main>
+<section id="relay" hidden aria-label="组队擂台"></section>
 <section id="game" hidden aria-label="篮球场">
  <div id="world"><canvas id="court" width="1536" height="768"></canvas></div>
  <div id="hud"></div>
+ <div id="teamLive" hidden></div>
  <div id="delay" hidden></div>
  <button id="pause" aria-label="暂停与退出" data-icon="pause"></button>
  <div id="touch">
   <div id="joystick" aria-label="移动摇杆，推到外圈冲刺"><div id="stick"></div><span id="throttle">外圈冲刺</span></div>
+  <div id="pace" role="group" aria-label="轮盘速度"><button data-pace="walk">行走</button><button data-pace="auto">自动</button><button data-pace="sprint">冲刺</button></div>
   <button id="keyHelp" aria-label="查看操作按键" aria-keyshortcuts="H" title="查看操作按键 (H)">
    <span class="moveKeys"><kbd>WASD</kbd> / 方向键　移动</span>
    <span class="speedKeys"><kbd>Shift</kbd> 按住冲刺</span>
@@ -107,25 +111,27 @@
 <dialog id="modal"><div id="sheet"></div></dialog>
 <div id="notice" role="status"></div>
 <script src="vendor/qrcode.js"></script>
-<script src="src/rooms.js"></script>
-<script src="src/players.js"></script>
-<script src="src/motion.js"></script>
-<script src="src/signatures.js"></script>
-<script src="src/hoops.js"></script>
-<script src="src/ai.js"></script>
-<script src="src/input.js"></script>
-<script src="src/sync.js"></script>
-<script src="src/athletes.js"></script>
-<script src="src/art.js"></script>
-<script src="src/music.js"></script>
-<script src="src/audio.js"></script>
-<script src="src/arena.js"></script>
-<script src="src/courtshow.js"></script>
-<script src="src/flair.js"></script>
-<script src="src/render.js"></script>
-<script src="src/showcase.js"></script>
-<script src="src/lobby.js"></script>
-<script src="src/jukebox.js"></script>
-<script src="src/scoreboard.js"></script>
-<script src="src/game.js"></script>
+<script src="src/rooms.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/players.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/motion.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/signatures.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/hoops.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/relay.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/ai.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/input.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/sync.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/athletes.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/art.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/music.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/audio.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/arena.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/courtshow.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/flair.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/render.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/showcase.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/lobby.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/jukebox.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/scoreboard.js?rr=3.0.0-d9d788a8c895"></script>
+<script data-room="src/teams.js?rr=3.0.0-d9d788a8c895"></script>
+<script src="src/game.js?rr=3.0.0-d9d788a8c895"></script>
 </body></html>

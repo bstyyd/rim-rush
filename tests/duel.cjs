@@ -40,20 +40,43 @@ async function verify(){
   await host.pressButton('#mapPick');await host.pressButton('[data-stage="8"]');
   await both(pg=>pg.waitForFunction(()=>stage===8));
   assert.deepEqual(await both(pg=>pg.evaluate(()=>musicKey())),[9,8]);
+  await host.pressButton('#rules');await host.pressButton('[data-goal="5"]');await host.pressButton('#applyRules');
+  await both(pg=>pg.waitForFunction(()=>matchRules.target===5&&!matchRules.timed));
+  assert.deepEqual(await host.evaluate(()=>Rooms.revision),await guest.evaluate(()=>Rooms.revision));
   console.log('Room, cross-page selections and venue synchronized',targets.map(t=>t?'touch':'keyboard').join(' vs '));
   await guest.pressButton('#play');await host.waitForFunction(()=>ready[1]);
   await host.pressButton('#play');
   await both(pg=>pg.waitForFunction(()=>state?.frame>0));
+  // A long-range signature only approaches the hoop. Sprint the rest of
+  // the way and use a separate finish. A made basket restarts in the backcourt.
   await host.playKey('#skill','i');
-  await both(pg=>pg.waitForFunction(()=>state.owner===1&&state.score[0]===2));
-  await guest.playKey('#skill','i');
-  await both(pg=>pg.waitForFunction(()=>state.owner===0&&state.score[1]===2));
-  console.log('Both signature dunks confirmed');
-  let hot=false,previous='',calls=0,end=Date.now()+115000;
+  await both(pg=>pg.waitForFunction(()=>state.p[0].cd[3]>0&&!state.p[0].act&&state.owner===0));
+  assert.deepEqual(await both(pg=>pg.evaluate(()=>state.stats[0].shots)),[0,0]);
+  async function hold(side,move){
+   const pg=pages[side];
+   if(!targets[side]){
+    const keys=move?['Shift',side?'a':'d']:['k'];
+    for(const key of keys)await pg.keyboard.down(key);
+    return async()=>{for(const key of keys.reverse())await pg.keyboard.up(key)}
+   }
+   const selector=move?'#joystick':'#burst',r=await pg.locator(selector).boundingBox();
+   const point={x:r.x+r.width*(move?(side?.04:.96):.5),y:r.y+r.height*.5};
+   if(pg.cdp===undefined){
+    try{pg.cdp=await pg.context().newCDPSession(pg)}catch{pg.cdp=null}
+   }
+   if(pg.cdp){
+    const send=(type,touchPoints)=>pg.cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+    await send('touchStart',[{...point,id:3}]);
+    return ()=>send('touchEnd',[])
+   }
+   await pg.mouse.move(point.x,point.y);await pg.mouse.down();return ()=>pg.mouse.up()
+  }
+  let hot=false,previous='',runs=0,end=Date.now()+115000;
   while(Date.now()<end){
-   const [f,i,phase,charge,active,clock,score,mode,winner]=await host.evaluate(()=>{
-    const a=state.p[state.owner];
-    return [state.frame,state.owner,state.phase,a?.energy,a?.act?.kind,a?.cd[3],state.score,state.ball.mode,state.winner]
+   const [f,i,phase,charge,active,clock,score,mode,winner,dist,can,start]=await host.evaluate(()=>{
+    const p=state.p[state.owner];
+    return [state.frame,state.owner,state.phase,p?.energy,p?.act?.kind,p?.cd[3],state.score,
+      state.ball.mode,state.winner,p?Hoops.rimDistance(p):0,p&&Hoops.canDunk(p),state.serial]
    });
    if(winner!==null)break;
    const hud=score.join('-');
@@ -61,20 +84,32 @@ async function verify(){
    if(phase==='play'&&!active&&i>=0){
     const pg=pages[i];
     if(charge>=100){hot=true;await pg.playKey('#heat','o')}
-    else if(!clock)await pg.playKey('#skill','i');
-    else if(calls++%2===0)await pg.playKey('#shoot','j');
-    else await pg.playKey('#rush','u')
-   }else if(phase==='play'&&mode==='free')await both(pg=>pg.playKey('#shoot','j'));
-   await sleep(150)
+    else if(dist>218){
+     const release=await hold(i,true);
+     try{
+      await pg.waitForFunction(({i,start})=>state.serial!==start||state.owner!==i||Hoops.rimDistance(state.p[i])<=155,{i,start},{timeout:6600})
+     }finally{await release()}
+     runs++
+    }else if(!clock)await pg.playKey('#skill','i');
+    else if(can)await pg.playKey('#rush','u');
+    else await pg.playKey('#shoot','j')
+   }else if(phase==='play'&&mode==='free'){
+    const release=await both((_,i)=>hold(i,false));
+    try{await host.waitForFunction(()=>state.owner>=0||state.phase!=='play',null,{timeout:7700})}
+    finally{await Promise.all(release.map(stop=>stop()))}
+   }
+   await sleep(120)
   }
   await both(pg=>pg.waitForSelector('#again',{timeout:23000}));
   await both(pg=>pg.waitForFunction(()=>document.querySelector('.podium img')?.naturalWidth>0));
   const reports=await both(pg=>pg.evaluate(()=>({score:state.score,frame:state.frame,winner:state.winner,stage,stats:state.stats,series})));
   const report=reports[0];
   assert.deepEqual(report,reports[1]);
-  assert.ok(report.stats.every(p=>p.dunks>0));
+  assert.ok(report.stats.every(p=>p.shots>0));
+  assert.ok(report.stats.some(p=>p.dunks+p.dunkMisses>0));assert.ok(runs>=2);
+  assert.ok(report.score[report.winner]>=5);
   assert.equal(report.series[report.winner],1);
-  assert.ok(hot||report.frame<1300);
+  assert.ok(report.frame>0&&report.frame<6900);
   console.log('Both end states match:',report.score,'winner',report.winner,'frame',report.frame,'hot',hot);
   await guest.pressButton('#again');
   await both(pg=>pg.waitForFunction(()=>!playing&&linked));

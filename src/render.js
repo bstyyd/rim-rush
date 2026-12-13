@@ -73,8 +73,8 @@ function createRenderer(canvas,demo=false){
   // After a rebound the basket can be a full court away. Leave space
   // for both thumbs while running the break, then frame the whole shot.
   const travel=abs(a.x-goal);
-  const breakaway=touch&&!branch&&s.owner>=0&&s.phase==='play'&&a.act?.kind!=='shot';
-  const pull=breakaway?ease((travel-619)/379):0;
+  const breakaway=!demo&&!branch&&s.owner>=0&&s.phase==='play'&&a.act?.kind!=='shot';
+  const pull=breakaway?ease((travel-644)/417):0;
   const target=mix(goal,a.x+dir(s.attack)*314,pull);
   const points=[a.x,target,b.x];
   if(H.active(s,q.side))points.push(q.x);
@@ -95,7 +95,7 @@ function createRenderer(canvas,demo=false){
   if(a.act?.kind==='dunk')elevation=max(elevation,411-min(0,a.y*.26));
   if(b.mode==='carry')elevation=max(elevation,b.z-b.y*C.skew+20);
   if(branch)elevation=max(460,elevation);
-  const h0=branch?756:demo?555:663;
+  const h0=branch?756:demo?555:701;
   const close=clamp((670-span)/350);
   const fill=branch?.73:demo?.763:.726;
   const scale=min(B/(h0-close*(branch?0:31)),W/(span+385),B*(fill-(demo?.076:.115))/elevation);
@@ -103,7 +103,7 @@ function createRenderer(canvas,demo=false){
   let targetX=(left+right)/2;
   if(!branch)targetX+=clamp((s.p[seat].x-targetX)*.19,-59,59);
   const width=W/desiredZoom;
-  if(branch)targetX=1177;
+  if(branch)targetX=C.rim[0]-265;
   else if(touch&&s.phase==='play'&&s.owner>=0){
    const boxLeft=min(a.x,b.x),boxRight=max(a.x,b.x);
    const focusOther=H.active(s,q.side)&&abs(a.x-q.x)<width*(hi-lo-.074);
@@ -111,7 +111,7 @@ function createRenderer(canvas,demo=false){
    const last=focusOther?max(boxRight,q.x):boxRight;
    targetX=clamp(targetX,last+(.5-hi)*width,first+(.5-lo)*width)
   }
-  const limit=max(0,2017-width*.5-C.mid);
+  const limit=max(0,C.mid+417-width*.5);
   targetX=clamp(targetX,C.mid-limit,C.mid+limit);
   if(s.period!==period||!zoom){
    if(s.period!==period){period=s.period;clearFX()}
@@ -121,7 +121,7 @@ function createRenderer(canvas,demo=false){
   const shooting=a.act?.kind==='shot'&&!a.act.released;
   zoom=mix(zoom,desiredZoom,1-exp(-ms/(zoom>desiredZoom?(shooting?248:138):356)));
   cameraX=mix(cameraX,targetX,follow);
-  const capY=B*.827;
+  const capY=B*.816;
   anchorY=mix(anchorY,clamp(max(B*fill,B*.137+elevation*zoom),B*.66,capY),follow);
   // Keep the real ball in frame on unusually deep shots or very short viewports.
   const edgeHeight=b.z-b.y*C.skew+15;
@@ -173,6 +173,11 @@ function createRenderer(canvas,demo=false){
    case 'pivot':
     ring(x,y,'#50efdb',84,15,.24);
     badge(s,i,e.tag,'#83ffe7',37);break;
+   case 'tip':badge(s,i,'切球 · 抢地板球',mint,40);break;
+   case 'iron':badge(s,i,e.tag,'#ffb678',42);break;
+   case 'pressure':badge(s,i,'顶防 · 快出手','#ffaa64',35);break;
+   case 'stand':badge(s,i,'顶住了',mint,38);break;
+   case 'violation':badge(s,i,e.tag+' · '+e.reason,'#ffca69',60);break;
    case 'spent':badge(s,i,'体力不足','#ffa779',37);break;
    case 'safe':badge(s,i,'护球',white,23);break;
    case 'rim':case 'bank':
@@ -393,7 +398,7 @@ function createRenderer(canvas,demo=false){
     c.globalAlpha=1
    }else if(!a||['dash','guard','fake','catch'].includes(a.kind)){
     const tint=p.hot?yellow:sides[i];
-    const label=j?(demo?P[p.id].name:'我'):s.mode==='gym'?'陪练':s.cpu?'CPU':i?'2P':'1P';
+    const label=s.observing?(i?'紫队':'赤队'):j?(demo?P[p.id].name:'我'):s.mode==='gym'?'陪练':s.cpu?'CPU':i?'2P':'1P';
     const extra=demo&&j?max(0,(label.length-2)*size*.45):0;
     c.save();c.translate(x,top-5);
     poly([-25-extra,-size*.68,23+extra,-size*.68,18+extra,size*.54,-20-extra,size*.54],tint,ink,1.9);
@@ -454,7 +459,7 @@ function createRenderer(canvas,demo=false){
    c.save();c.translate(0,h*.396);c.scale(1+k*.14,1+k*.14);
    type(n<2?'开球':n-1,0,0,n<2?51:77,yellow,'center',.14);
    c.restore();
-   const how=rack?'五点投篮 · 每组最后一球双倍':seat===s.owner?(seat?'← 进攻左筐':'进攻右筐 →'):'先防守 · 按住盯防';
+   const how=s.observing?'擂台观战 · '+(s.owner?'紫队':'赤队')+'先攻':rack?'五点投篮 · 每组最后一球双倍':seat===s.owner?(seat?'← 进攻左筐':'进攻右筐 →'):'先防守 · 按住盯防';
    pin(0,h*.535,white,how,18)
   }
   const e=announce;

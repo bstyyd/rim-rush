@@ -8,8 +8,8 @@
  const ease=t=>(t=clamp(t),t*t*(3-2*t));
  const bell=t=>sin(PI*clamp(t));
  const lerp=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t));
- const C=Object.freeze({width:1600,mid:800,depth:238,base:494,skew:.333,rim:[1442,158],height:306,
-  line:475,corner:209,ring:32,ball:15,gravity:.365,clock:840,match:5400,target:11,rackTime:3600});
+ const C=Object.freeze({width:1920,mid:960,depth:272,base:494,skew:.333,rim:[1762,158],height:306,
+  line:475,corner:209,ring:32,ball:15,gravity:.365,clock:840,match:5400,target:11,maxTarget:99,rackTime:3600});
  const direction=i=>i?-1:1;
  const distance=(p,x,y=0,k=1)=>hypot(p.x-x,(p.y-y)*k);
  const point=(p,xy)=>({x:p.x+p.face*xy[0]*Players[p.id].height,y:p.y,z:p.z+xy[1]*Players[p.id].height});

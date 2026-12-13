@@ -1,9 +1,13 @@
-// Two-player rooms. The directory only introduces players, it never simulates a match.
+// Star topology: every remote player has one ordered channel to the host.
+// The sender id belongs to the channel, never to a field supplied by a client.
 (() => {
   'use strict';
   const namespace = 'rimrush-hoops-v2-';
   const label = 'rimrush-game-v2';
-  const revision = 22;
+  const revision = '3.0.0-d9d788a8c895';
+  const full = '房间已满，请换一个房间号';
+  const busy = '本场擂台已开始，请等房主重新开局';
+  const validSize = n => [1, 3, 5].includes(n);
   const mismatch = '游戏版本不同，请双方刷新或更新游戏文件后重新开房';
   const offline = '连不上房间服务，请检查网络后重试';
   const timeout = '两端无法建立连接，请切换网络或连接同一 Wi-Fi 后重试';
@@ -14,10 +18,13 @@
 
   // peerOptions is for deployments with their own PeerServer or temporary TURN credentials.
   function open({ code = '', onStatus = noop, onOpen = noop, onData = noop,
-                  onClose = noop, peerOptions = {} } = {}) {
+                  onClose = noop, peerOptions = {}, size = 1, onJoin = noop, onPart = noop } = {}) {
     let number = String(code).trim();
     const host = !number;
-    let peer, active, done = false, lastSeen = 0, retryCount = 0;
+    if (!validSize(size)) size = 1;
+    let peer, opened = false, done = false, locked = false, retryCount = 0, nextId = 1;
+    const connections = new Map();
+    const settled = () => opened && (!host || size === 1);
     let deadline, heartbeat, reconnect;
     const pending = new Map();
 
@@ -30,96 +37,113 @@
       clearInterval(heartbeat);
       for (const timer of pending.values()) clearTimeout(timer);
       pending.clear();
+      connections.clear();
       peer?.destroy();
       if (reason) onClose(reason);
     }
     // A browser can put the page in its back/forward cache with the UI still on screen.
     const leave = event => stop(event?.persisted ? '已离开游戏，请重新开房' : '');
 
-    function sendFrame(frame) {
-      if (done || !active?.open) return false;
-      // Bound queuing in poor conditions so a frozen phone cannot fill the other one's memory.
-      if (active.dataChannel.bufferedAmount > 512 * 1024) {
-        stop('网络拥堵，请换一个稳定的网络重试');
-        return false;
-      }
-      try {
-        active.send(frame);
-        return !done;
-      } catch {
-        stop(lost);
-        return false;
-      }
-    }
-
-    function ready(conn) {
-      active = conn;
-      clearTimeout(deadline);
-      clearTimeout(reconnect);
+    function discard(conn) {
       clearTimeout(pending.get(conn));
       pending.delete(conn);
-      lastSeen = performance.now();
-      heartbeat = setInterval(() => {
-        if (performance.now() - lastSeen > 14000) return stop(lost);
-        sendFrame(['keep']);
-      }, 2000);
-      onOpen(number);
+      if (done) return;
+      const id = conn.slot;
+      if (connections.get(id) === conn) {
+        connections.delete(id);
+        if (host && size > 1) onPart(id);
+        else stop(host || size === 1 ? lost : '房主已离开或连接中断');
+      } else if (!host && !opened) stop(timeout);
     }
-
+    function evict(conn, reason) {
+      if (!conn || done) return;
+      try { if (conn.open) conn.send(['refuse', reason]); } catch {}
+      discard(conn);
+      setTimeout(() => conn.close(), 400);
+    }
+    function transmit(conn, frame) {
+      if (done || !conn?.open) return false;
+      // Bound queues per channel. A sleeping spectator cannot stall the court.
+      if ((conn.dataChannel?.bufferedAmount || 0) > 512 * 1024) {
+        evict(conn, '网络拥堵，请换一个稳定的网络重试');
+        return false;
+      }
+      try { conn.send(frame); return !done; }
+      catch { discard(conn); return false; }
+    }
+    function send(value, to) {
+      const packet = ['play', value];
+      if (!host || to !== undefined) return transmit(connections.get(host ? to : 0), packet);
+      let sent = false;
+      for (const c of connections.values()) sent = transmit(c, packet) || sent;
+      return sent;
+    }
+    function announce(id) {
+      if (opened || done) return;
+      opened = true;
+      clearTimeout(deadline);
+      clearTimeout(reconnect);
+      heartbeat = setInterval(() => {
+        const now = performance.now();
+        for (const c of connections.values()) {
+          if (now - c.seen > 14000) evict(c, lost);
+          else transmit(c, ['keep']);
+        }
+      }, 2000);
+      onOpen(number, size, id);
+    }
+    function accept(conn, id) {
+      clearTimeout(pending.get(conn));
+      pending.delete(conn);
+      conn.slot = host ? id : 0;
+      conn.seen = performance.now();
+      connections.set(conn.slot, conn);
+      if (host && size > 1) onJoin(id);
+      else announce(host ? 0 : id);
+    }
     function attach(conn) {
       if (!conn) return stop(offline);
-      // A pending or rejected player must never take down the current match.
-      if (done || conn.label !== label || pending.size >= 4) {
+      if (done || conn.label !== label || pending.size >= Math.max(4, size * 3)) {
         conn.close();
         return;
       }
-      const discard = () => {
-        clearTimeout(pending.get(conn));
-        pending.delete(conn);
-        if (done) return;
-        if (conn === active) stop(lost);
-        else if (!host) stop(timeout);
-      };
       pending.set(conn, setTimeout(() => {
-        discard();
+        discard(conn);
         conn.close();
       }, 18000));
-      conn.on('error', discard);
-      conn.on('close', discard);
+      conn.on('error', () => discard(conn));
+      conn.on('close', () => discard(conn));
       conn.on('open', () => {
-        if (!done && !host) conn.send(['hello', number, revision]);
+        if (!done && !host) transmit(conn, ['hello', number, revision]);
       });
       conn.on('data', packet => {
         if (done || !Array.isArray(packet)) return;
-        const [type, value] = packet;
-        if (active === conn) {
-          lastSeen = performance.now();
-          if (type === 'play' && value && typeof value === 'object') onData(value);
+        const [type, value, build, count, id] = packet;
+        if (connections.get(conn.slot) === conn) {
+          conn.seen = performance.now();
+          if (!host && type === 'refuse') return stop(typeof value === 'string' ? value : lost);
+          if (type === 'play' && value && typeof value === 'object') onData(value, conn.slot);
           return;
         }
         if (!pending.has(conn)) return;
         if (host && type === 'hello' && value === number) {
-          if (packet[2] !== revision) {
-            conn.send(['update']);
-            discard();
-            setTimeout(() => conn.close(), 800);
-          } else if (active) {
-            conn.send(['full']);
-            discard();
-            setTimeout(() => conn.close(), 800);
+          const reject = build !== revision ? 'update' : locked ? 'busy' :
+            connections.size >= size * 2 - 1 ? 'full' : '';
+          if (reject) {
+            transmit(conn, [reject]);
+            discard(conn);
+            setTimeout(() => conn.close(), 500);
           } else {
-            // The channel is ordered, so the welcome always precedes the first game frame.
-            conn.send(['welcome', number, revision]);
-            ready(conn);
+            const slot = nextId++;
+            if (transmit(conn, ['welcome', number, revision, size, slot])) accept(conn, slot);
           }
         } else if (!host && type === 'welcome' && value === number) {
-          if (packet[2] !== revision) return stop(mismatch);
-          ready(conn);
-        } else if (!host && type === 'update') {
-          stop(mismatch);
-        } else if (!host && type === 'full') {
-          stop('房间已满，请换一个房间号');
-        }
+          if (build !== revision || !validSize(count) || !Number.isSafeInteger(id) || id < 1) return stop(mismatch);
+          size = count;
+          accept(conn, id);
+        } else if (!host && type === 'update') stop(mismatch);
+        else if (!host && type === 'full') stop(full);
+        else if (!host && type === 'busy') stop(busy);
       });
     }
 
@@ -146,12 +170,13 @@
       let registered = false;
       deadline = setTimeout(() => stop(offline), 15000);
       peer.on('open', () => {
-        if (done || current !== peer || active) return;
+        if (done || current !== peer || settled()) return;
         registered = true;
         retryCount = 0;
         clearTimeout(deadline);
         if (host) {
-          onStatus('等待好友加入…', number);
+          if (!opened) onStatus('等待好友加入…', number);
+          if (size > 1) announce(0);
         } else {
           onStatus('正在连接房主…', number);
           attach(peer.connect(namespace + number, { label, reliable: true, serialization: 'json' }));
@@ -163,7 +188,7 @@
       });
       peer.on('call', call => call.close());
       peer.on('error', error => {
-        if (done || active || current !== peer) return;
+        if (done || settled() || current !== peer) return;
         if (error.type === 'peer-unavailable') {
           if (!host) stop('房间不存在或已关闭，请核对房间号');
         } else if (error.type === 'unavailable-id') {
@@ -182,13 +207,13 @@
       });
       peer.on('disconnected', () => {
         // Losing the directory does not invalidate an established WebRTC channel.
-        if (done || active || current !== peer) return;
+        if (done || settled() || current !== peer) return;
         if (!host || !registered || ++retryCount > 3) return stop(offline);
         onStatus('正在恢复房间连接…', number);
         clearTimeout(deadline);
         deadline = setTimeout(() => stop(offline), 15000);
         reconnect = setTimeout(() => {
-          if (done || active || current !== peer || !peer.disconnected) return;
+          if (done || settled() || current !== peer || !peer.disconnected) return;
           try { peer.reconnect(); } catch { stop(offline); }
         }, 1000 * retryCount);
       });
@@ -196,10 +221,12 @@
 
     window.addEventListener('pagehide', leave);
     queueMicrotask(start);
-    return { send: value => sendFrame(['play', value]), close: leave };
+    return { send, close: leave, lock(v) { if (host) locked = !!v; },
+      drop(id, reason = busy) { if (host) evict(connections.get(id), reason); } };
   }
   const lan = document.documentElement.hasAttribute('data-lan');
-  function localRoom({code='', onStatus=noop, onOpen=noop, onData=noop, onClose=noop}) {
+  function localRoom({code='', size=1, onStatus=noop, onOpen=noop, onData=noop,
+                      onClose=noop, onJoin=noop, onPart=noop}={}) {
     let paired=false, closed=false;
     const socket=new WebSocket('ws://'+location.host+'/duel');
     const timer=setTimeout(()=>stop('局域网房间连接超时，请检查电脑端服务'),10000);
@@ -212,31 +239,38 @@
       socket.close();
       if(reason)onClose(reason)
     }
+    function transmit(frame) {
+      if(!paired||closed||socket.readyState!==1)return false;
+      if(socket.bufferedAmount>512*1024){stop('网络拥堵，请恢复连接后再试');return false}
+      socket.send(JSON.stringify(frame));return true
+    }
     window.addEventListener('pagehide',leave);
-    socket.onopen=()=>socket.send(code||'open');
+    socket.onopen=()=>socket.send(JSON.stringify([code?'join':'host',code||size,revision]));
     socket.onmessage=e=>{
       if(closed)return;
       let frame;
       try{frame=JSON.parse(e.data)}catch{return}
       if(!Array.isArray(frame))return;
-      const [kind,value]=frame;
+      const [kind,value,from,id,build]=frame;
+      if(kind==='error')return stop(value);
       if(paired){
-        if(kind==='play'&&value&&typeof value==='object')onData(value);
+        if(kind==='play'&&value&&typeof value==='object')onData(value,from);
+        else if(!code&&kind==='join')onJoin(value);
+        else if(!code&&kind==='part')onPart(value);
         return
       }
       clearTimeout(timer);
-      if(kind==='error')return stop(value);
       if(!/^\d{6}$/.test(value))return stop(invalid);
       if(kind==='room')onStatus('等待同一 Wi-Fi 的好友加入…',value);
-      if(kind==='paired'){paired=true;onOpen(value)}
+      if(kind==='paired'){
+        if(!validSize(from)||build!==revision)return stop(mismatch);
+        paired=true;onOpen(value,from,id)
+      }
     };
     socket.onerror=()=>stop('局域网连接失败，请检查电脑端服务');
     socket.onclose=()=>stop(lost);
-    return {close:leave,send(value){
-      if(!paired||closed||socket.readyState!==1)return false;
-      if(socket.bufferedAmount>512*1024){stop('网络拥堵，请恢复连接后再试');return false}
-      socket.send(JSON.stringify(['play',value]));return true
-    }}
+    return {close:leave,send:(value,to)=>transmit(['play',value,to]),
+      lock:v=>!code&&transmit(['lock',!!v]),drop:id=>!code&&transmit(['drop',id])}
   }
-  window.Rooms = { lan, open: lan ? localRoom : open };
+  window.Rooms = { lan, revision, open: lan ? localRoom : open };
 })();

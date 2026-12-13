@@ -91,7 +91,8 @@ const server=process.env.GAME_URL?null:require('./preview.cjs');
    return (await Promise.all(icons.map(controlPicture))).every(Boolean)&&
     icons.every(name=>getComputedStyle(document.documentElement).getPropertyValue('--art-'+name).includes(mediaUrl(name)))
   }));
-  await pg.tap('#skill');await pg.waitForFunction(()=>state.stats[0].dunks===1);
+  await pg.tap('#nextSpot');await pg.waitForFunction(()=>state.gym.spot===1);
+  await pg.tap('#skill');await pg.waitForFunction(()=>state.stats[0].dunks+state.stats[0].dunkMisses===1);
   assert.equal(await pg.evaluate(()=>navigator.onLine),false);
   if(!bundle){
    const route=new URL('play.html?keys=1#backdown',base);
@@ -100,6 +101,6 @@ const server=process.env.GAME_URL?null:require('./preview.cjs');
    assert.equal(await pg.textContent('#post kbd'),'L')
   }
   assert.deepEqual(errors,[]);
-  console.log('Passed offline reload, 39 picks, 77 directional images, 9 venues, music and a signature dunk')
+  console.log('Passed offline reload, 39 picks, 77 directional images, 9 venues, music and a signature dunk attempt')
  }finally{server?.close();await browser.close()}
 })().catch(e=>{console.error(e);server?.close();process.exitCode=1});

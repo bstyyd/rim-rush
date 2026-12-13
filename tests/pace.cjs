@@ -204,7 +204,7 @@ test('Four coached drills use real moves, recognize failures and return the next
    for(let i=0;i<600&&!g.result;i++){
     const [p,q]=s.p,n=s.frame-g.begin;
     const input=lesson===1?{post:n===62,burst:n===81}:
-     lesson===2?{post:n===29,x:n>=35&&n<63?1:0,shoot:n>=69&&(!p.act||p.act.t<p.act.center-1)}:
+     lesson===2?{post:n===29,x:n>=35&&n<63?1:0,shoot:s.owner===0&&n>=69&&(!p.act||p.act.t<p.act.center-1)}:
      lesson===3?{x:n>=45?-1:0,sprint:n>=45,shoot:q.act?.t===11}:{burst:true};
     H.step(s,play?input:{},CPU.cpu(s,1))
    }

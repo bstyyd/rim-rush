@@ -71,7 +71,8 @@ async function verify(){
   await pg.waitForFunction(()=>!!window.Peer);
   assert.ok(await pg.evaluate(()=>!linked&&!conn&&!modal.open&&!playing),'Cancelled join took effect later');
   await pg.tap('#level');await pg.tap('[data-level="3"]');await pg.tap('#play');
-  await pg.tap('#skill');await pg.waitForFunction(()=>state.stats[0].dunks===1);
+  await pg.tap('#nextSpot');await pg.waitForFunction(()=>state.gym.spot===1);
+  await pg.tap('#skill');await pg.waitForFunction(()=>state.stats[0].dunks+state.stats[0].dunkMisses===1);
   await pg.waitForTimeout(320);await snap('dunk');
   assert.ok(await pg.evaluate(()=>window.skyline>20&&window.incomplete===0),'Court or head lost during streaming');
   await pg.tap('#pause');await pg.tap('#quit');
@@ -81,7 +82,7 @@ async function verify(){
   }
   await pg.tap('#settings');await pg.tap('#quality');await pg.tap('#quality');await pg.tap('#doneSettings');
   await pg.tap('#play');await pg.waitForFunction(()=>!compactArt&&getStage(stage).naturalWidth>1000);
-  assert.deepEqual(errors,[]);console.log('Metered launch, tap-to-dunk, all four thumbnail strips and HD transition passed')
+  assert.deepEqual(errors,[]);console.log('Metered launch, close-range finish, all four thumbnail strips and HD transition passed')
  }finally{await browser.close()}
 }
 verify().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());

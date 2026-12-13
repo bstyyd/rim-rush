@@ -129,7 +129,7 @@
   type('RUSH',C.mid,38,76,a+'e0','center',0,.22,true);
   c.restore();
   // Court-side LEDs and padding at the back of the stage.
-  for(let i=-3;i<13;i++){
+  for(let i=-3;i<Math.ceil((C.width+460)/163);i++){
    const x=i*163;
    poly([x,back-11,x+159,back-11,x+161,back-2,x-2,back-2],dark,'#141324',1);
    line(x,back-11,x+159,back-11,i%2?b:a,1.45);

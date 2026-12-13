@@ -76,11 +76,22 @@
   const {up,tap,...rest}=data;
   return rest
  }
- function install({game,joystick,pad,ready,escape,help,unlock,enabled,sensitivity,keyMode='auto'}){
+ function install({game,joystick,pad,ready,escape,help,unlock,enabled,sensitivity,keyMode='auto',paceMode='auto',paceChanged}){
   const deck=new Timeline(),cap=joystick.querySelector('#stick');
   const keys=new Set(),fingers=new Map(),members=Object.fromEntries(buttons.map(k=>[k,new Set()]));
   let owner=null,cx=0,cy=0,travel=1,turn=false,x=0,y=0;
   let sprint=false,outer=1;
+  const gears=Array.from(game.querySelectorAll('[data-pace]'));
+  function setPace(mode){
+   paceMode=mode;
+   for(const b of gears)b.setAttribute('aria-pressed',b.dataset.pace===mode);
+   if(owner!==null)applySpeed(performance.now());
+  }
+  setPace(paceMode);
+  for(const b of gears)b.onclick=()=>{
+   if(!ready())return;
+   setPace(b.dataset.pace);paceChanged?.(paceMode)
+  };
   const shift=code=>code==='ShiftLeft'||code==='ShiftRight';
   // Window size only changes control placement. A small window or a
   // coarse pointer alone does not turn a desktop into a phone.
@@ -112,7 +123,7 @@
   }
   function stop(t){
    owner=null;x=y=0;sprint=false;
-   joystick.classList.remove('dragging','boost');joystick.style.transform='';cap.style.transform='';
+   joystick.classList.remove('dragging','boost');cap.style.transform='';
    direction(t)
   }
   function reset(){
@@ -120,39 +131,33 @@
    for(const k of buttons)members[k].clear();
    pad.querySelectorAll('.press').forEach(el=>el.classList.remove('press'))
   }
+  let distance=0;
+  function applySpeed(t){
+   // Enter through the outer ring, exit through the inner ring. These
+   // thresholds stay put regardless of sensitivity or direction.
+   sprint=(x!==0||y!==0)&&(paceMode==='sprint'||paceMode==='auto'&&distance>=outer*(sprint?.806:1));
+   joystick.classList.toggle('boost',sprint);
+   direction(t);
+   const radius=sprint?71:54;
+   cap.style.transform='translate3d('+(x*radius).toFixed(1)+'%,'+(y*radius).toFixed(1)+'%,0)'
+  }
   function move(e){
    if(e.pointerId!==owner)return;
    const dx=e.clientX-cx,dy=e.clientY-cy;
    const unit=radial((turn?dy:dx)/travel,(turn?-dx:dy)/travel);
    x=unit.x;y=unit.y;
-   // Hysteresis avoids accidental stops when the thumb jitters on the rim.
-   sprint=hypot(dx,dy)>=outer*(sprint?.81:1);
-   joystick.classList.toggle('boost',sprint);
-   direction(stamp(e));
-   const radius=sprint?88:68;
-   cap.style.transform='translate3d('+(x*radius).toFixed(1)+'%,'+(y*radius).toFixed(1)+'%,0)'
+   distance=hypot(dx,dy);
+   applySpeed(stamp(e))
   }
-  function grab(e,direct){
+  function grab(e){
    if(owner!==null||!ready()||!enabled('stick'))return;
    turn=matchMedia('(orientation: portrait)').matches;
-   const screen=game.getBoundingClientRect(),j=joystick.getBoundingClientRect();
+   const j=joystick.getBoundingClientRect();
    if(!j.width)return;
-   let dx=0,dy=0;
    cx=j.left+j.width*.5;cy=j.top+j.height*.5;
+   if(hypot(e.clientX-cx,e.clientY-cy)>j.width*.565)return;
    travel=j.width*.325/(sensitivity?.()||1);
-   outer=min(.455*j.width,max(.394*j.width,travel*1.32));
-   if(!direct){
-    const w=game.clientWidth,h=game.clientHeight;
-    const tx=turn?e.clientY-screen.top:e.clientX-screen.left;
-    const ty=turn?screen.right-e.clientX:e.clientY-screen.top;
-    if(tx>w*.402||ty<h*.38||tx<w*.009)return;
-    const jx=turn?cy-screen.top:cx-screen.left;
-    const jy=turn?screen.right-cx:cy-screen.top;
-    dx=max(j.width*.47,min(tx,w*.347))-jx;
-    dy=max(h*.45,min(ty,h-j.width*.46))-jy;
-    cx+=turn?-dy:dx;cy+=turn?dx:dy;
-    joystick.style.transform='translate3d('+dx+'px,'+dy+'px,0)'
-   }
+   outer=.395*j.width;
    owner=e.pointerId;
    try{joystick.setPointerCapture(owner)}catch{}
    joystick.classList.add('dragging');move(e);unlock?.()
@@ -169,7 +174,7 @@
     set(btn.id,id,true,stamp(e));return
    }
    if(!btn&&(joystick.contains(e.target)||e.pointerType!=='mouse'||e.target===game)){
-    grab(e,joystick.contains(e.target))
+    grab(e)
    }
   });
   const finish=e=>{
