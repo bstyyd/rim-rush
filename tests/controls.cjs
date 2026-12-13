@@ -2,27 +2,39 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const base=process.env.GAME_URL||'http://127.0.0.1:38177/rim-rush/';
 const server=process.env.GAME_URL?null:require('./preview.cjs');
+const phoneUA='Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36';
+async function checkKeys(pg,shown){
+ const keys=await pg.evaluate(()=>Array.from(document.querySelectorAll('#pad button'),el=>{
+  const cap=el.querySelector('kbd'),r=cap.getBoundingClientRect();
+  return [el.dataset.key,cap.textContent,el.getAttribute('aria-keyshortcuts'),
+   r.width>=15&&r.height>=15&&r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&getComputedStyle(cap).visibility==='visible']
+ }));
+ assert.deepEqual(keys,['J','K','U','I','O','L'].map(k=>[k,k,k==='J'?'J Space':k,shown]));
+ assert.equal(await pg.isVisible('#keyHelp'),shown)
+}
 async function exercise(){
  const browser=await chromium.launch({channel:'chrome'}),errors=[];
  try{
   for(const [width,height,device] of [[1366,768,'pc'],[1175,724,'hybrid'],[844,390,'phone'],[375,812,'phone'],[568,265,'phone']]){
    const phone=device==='phone',touch=device!=='pc';
-   const pg=await browser.newPage({viewport:{width,height},screen:{width,height},hasTouch:touch,isMobile:phone,deviceScaleFactor:1,serviceWorkers:'block'});
+   const pg=await browser.newPage({viewport:{width,height},screen:{width,height},hasTouch:touch,isMobile:phone,...(phone?{userAgent:phoneUA}:{}),deviceScaleFactor:1,serviceWorkers:'block'});
    pg.setDefaultTimeout(13000);
    pg.on('pageerror',e=>errors.push(e.message));
    await pg.addInitScript(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false}));
    await pg.goto(base,{timeout:120000});
    const press=sel=>phone?pg.tap(sel):pg.click(sel);
    const kb=pg.keyboard;
-   if(phone)await press('#help');else await kb.press('h');
+   // A touch PC must show shortcuts before a mouse or keyboard event.
+   assert.equal(await pg.evaluate(()=>game.classList.contains('keyboard')),!phone);
+   if(touch)await pg.tap('#help');else await kb.press('h');
    await pg.waitForSelector('#guide');
    assert.match(await pg.textContent('#guide'),/背身/);
+   assert.ok(await pg.isVisible('#tryPost'));
+   assert.ok(await pg.evaluate(()=>modal.scrollHeight-modal.clientHeight<=2),'lobby guide '+width);
    await press('#tryNow');
    await pg.waitForFunction(()=>playing&&state.mode==='gym'&&state.frame>=3);
-   assert.equal(await pg.isVisible('#keyHelp'),!phone);
-   const keys=await pg.evaluate(()=>Array.from(document.querySelectorAll('#pad button'),el=>
-    [el.dataset.key,getComputedStyle(el,':before').display!=='none']));
-   assert.deepEqual(keys,['J','K','U','I','O','L'].map(k=>[k,!phone]));
+   await checkKeys(pg,!phone);
+   assert.equal(await pg.textContent('#post span'),'背打');
    assert.equal(await pg.textContent('.team .fuel b'),'100');
    if(!phone){
     await kb.down('Shift');await kb.down('d');
@@ -32,6 +44,8 @@ async function exercise(){
     await kb.up('d');await pg.waitForFunction(()=>state.p[0].vx===0);
     await kb.press('l');await pg.waitForFunction(()=>state.p[0].post>0);
     assert.equal(await pg.textContent('#burst span'),'转身');
+    assert.equal(await pg.textContent('#post span'),'面筐');
+    assert.match(await pg.textContent('#shoot span'),/翻身|勾手/);
     await kb.press('Space');
     await pg.waitForFunction(()=>state.p[0].act?.backdown);
     assert.equal(await pg.evaluate(()=>state.p[0].act.key),'shoot');
@@ -82,9 +96,52 @@ async function exercise(){
     await pg.waitForFunction(n=>state.gym.lesson===n&&state.gym.tries===0&&state.owner===(n>=3?1:0),id);
     assert.equal(await pg.locator('#lab').isVisible(),true)
    }
+   await pg.waitForFunction(()=>document.querySelector('#post').disabled&&document.querySelector('#burst span').textContent==='盯防');
+   assert.equal(await pg.isVisible('#post'),!phone);
    await press('#partner');
    await pg.waitForFunction(()=>!state.gym.lesson&&state.gym.partner===0&&state.owner===0);
    await pg.close();console.log(width+'x'+height,device,'stamina, post, follow-up, keycaps and guided practice passed')
+  }
+  for(const mobile of [false,true]){
+   const pg=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:mobile,
+    ...(mobile?{userAgent:phoneUA}:{}),serviceWorkers:'block'});
+   pg.setDefaultTimeout(12000);
+   pg.on('pageerror',e=>errors.push(e.message));
+   await pg.addInitScript(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false}));
+   await pg.goto(base);
+   await pg.tap('#help');await pg.tap('#tryPost');
+   await pg.waitForFunction(()=>playing&&state.gym.lesson===2&&state.frame>8);
+   await checkKeys(pg,!mobile);
+   if(mobile){
+    await pg.tap('#post');
+    await pg.waitForFunction(()=>state.p[0].post>0);
+    await checkKeys(pg,false);
+    await pg.tap('#burst');await pg.waitForFunction(()=>state.p[0].turn>0)
+   }else{
+    await pg.keyboard.press('l');await pg.waitForFunction(()=>state.p[0].post>0);
+    await pg.keyboard.down('d');await pg.waitForFunction(()=>state.p[0].post>0&&state.p[0].vx>0);
+    await pg.keyboard.up('d');await pg.keyboard.press('j');
+    await pg.waitForFunction(()=>state.p[0].act?.backdown)
+   }
+   // Shared link forces visible labels, then settings take precedence.
+   const entry=new URL(base);entry.searchParams.set('keys','1');entry.hash='backdown';
+   await pg.goto(entry.href,{waitUntil:'load'});
+   await pg.waitForFunction(()=>playing&&state.gym.lesson===2&&state.frame>=4&&!location.hash);
+   await checkKeys(pg,true);
+   await pg.reload();await pg.tap('#settings');
+   assert.equal(await pg.textContent('#keyMode'),'键位 常显');
+   await pg.tap('#keyMode');assert.equal(await pg.textContent('#keyMode'),'键位 隐藏');
+   await pg.reload();
+   assert.equal(await pg.evaluate(()=>prefs.keyMode),'off');
+   await pg.tap('#settings');await pg.tap('#keyMode');assert.equal(await pg.textContent('#keyMode'),'键位 自动');
+   await pg.tap('#doneSettings');await pg.tap('#help');await pg.tap('#tryPost');
+   await pg.waitForFunction(()=>playing&&state.gym.lesson===2&&state.frame>4);
+   await checkKeys(pg,!mobile);
+   if(mobile){
+    await pg.keyboard.press('l');await pg.waitForFunction(()=>state.p[0].post>0);
+    await checkKeys(pg,true)
+   }
+   await pg.close();console.log(mobile?'Phone':'Touch PC','direct post practice, follow-up and remembered settings passed')
   }
   assert.deepEqual(errors,[])
  }finally{await browser.close()}

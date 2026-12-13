@@ -93,6 +93,12 @@ const server=process.env.GAME_URL?null:require('./preview.cjs');
   }));
   await pg.tap('#skill');await pg.waitForFunction(()=>state.stats[0].dunks===1);
   assert.equal(await pg.evaluate(()=>navigator.onLine),false);
+  if(!bundle){
+   const route=new URL('play.html?keys=1#backdown',base);
+   await pg.goto(route.href,{waitUntil:'commit'});
+   await pg.waitForFunction(()=>location.pathname.endsWith('/')&&document.querySelector('#post kbd')?.offsetWidth>0&&state.gym.lesson===2);
+   assert.equal(await pg.textContent('#post kbd'),'L')
+  }
   assert.deepEqual(errors,[]);
   console.log('Passed offline reload, 39 picks, 77 directional images, 9 venues, music and a signature dunk')
  }finally{server?.close();await browser.close()}

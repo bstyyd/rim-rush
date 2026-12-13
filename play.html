@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1025">
+<link rel="icon" href="assets/logo.svg">
+<title>街球对决 · 进入球场</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 100%,#25215d,transparent 72%),#090b1c;color:#fcf9ef;text-align:center;font:600 16px/1.55 system-ui,sans-serif}
+main{padding:12px;width:min(520px,98vw)}
+h1{margin:0;color:#fff;font:1000 italic clamp(28px,9vh,50px)/1.2 system-ui;text-shadow:0 4px #000}
+h1 em{color:#ffbc28}
+p{margin:12px auto}
+#notice{color:#cdd9ff;font-size:14px}
+kbd{display:inline-block;font:bold 17px/23px monospace;color:#141329;background:#fff6d9;box-shadow:0 3px #c9a772;border-radius:4px;min-width:25px;margin-right:4px}
+button,a{display:inline-block;background:#ffbc28;text-decoration:none;border:0;color:#141329;font:inherit;border-radius:5px;padding:9px 17px;cursor:pointer}
+a{background:#282744;color:#fcf9ef}
+</style>
+<main>
+ <h1>街球<em>对决</em></h1>
+ <p><kbd>L</kbd>背打　<kbd>K</kbd>转身　<kbd>J</kbd>翻身投篮</p>
+ <p id="notice" role="status">正在检查游戏版本…</p>
+ <div id="options" hidden><button type="button">重试更新</button> <a href="./">先玩当前版本</a></div>
+</main>
+<script>
+'use strict';
+// A separate navigation also works when an older worker serves the lobby
+// from cache even for new query strings. Never force-reload other windows.
+const root=new URL('./',location.href);
+const target=new URL(location.protocol==='file:'?'index.html':'./',root);
+target.search=location.search;
+target.hash=location.hash;
+const notice=document.querySelector('#notice'),options=document.querySelector('#options');
+options.querySelector('a').href=target.href;
+options.querySelector('button').onclick=()=>location.reload();
+const proceed=()=>location.replace(target.href);
+function showOptions(message){
+ clearTimeout(slow);notice.textContent=message;options.hidden=false
+}
+async function enter(){
+ const sw=navigator.serviceWorker;
+ if(!sw?.controller||sw.controller.scriptURL!==root.href+'sw.js')return proceed();
+ const reg=await sw.getRegistration(root.href);
+ if(!reg||reg.scope!==root.href)return proceed();
+ if(navigator.onLine&&!reg.installing){
+  try{await reg.update()}catch(e){
+   if(!reg.waiting&&!reg.installing)throw e
+  }
+ }
+ const worker=reg.installing||reg.waiting||reg.active;
+ if(!worker||worker.state==='activated')return proceed();
+ notice.textContent='正在准备新版，完成后自动进入球场…';
+ function check(){
+  if(worker.state==='installed')worker.postMessage('rim:activate');
+  if(worker.state==='activated')proceed();
+  if(worker.state==='redundant')showOptions('更新未完成，可以重试或先玩原来的版本。')
+ }
+ worker.addEventListener('statechange',check);
+ check()
+}
+const slow=setTimeout(()=>showOptions('还在检查更新，完成后会自动进入。'),12000);
+enter().catch(()=>{
+ showOptions('暂时无法检查更新，可以重试或打开离线版。')
+});
+</script>
+</html>

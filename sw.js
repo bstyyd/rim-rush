@@ -85,6 +85,10 @@ async function batch(readOnly){
 }
 self.addEventListener('message',event=>{
  const port=event.ports[0],op=event.data;
+ // Only the explicit update entry can activate a fully installed build.
+ if(op==='rim:activate'&&event.source?.url?.split(/[?#]/)[0]===root+'play.html'){
+  event.waitUntil(self.skipWaiting());return
+ }
  if(!port||!event.source?.url?.startsWith(root)||!['rim:count','rim:more'].includes(op))return;
  let job;
  if(op==='rim:count')job=batch(true);

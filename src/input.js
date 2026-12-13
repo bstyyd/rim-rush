@@ -4,6 +4,9 @@
  const {hypot,min,max,round}=Math;
  const STEP=1000/60,buttons=Hoops.buttons;
  const mapping={KeyJ:'shoot',Space:'shoot',KeyK:'burst',KeyU:'rush',KeyI:'skill',KeyO:'heat',KeyL:'post'};
+ // The bindings are also the source of the on-screen key labels.
+ const keyLabels=Object.freeze(Object.fromEntries(Object.entries(mapping)
+  .filter(([code])=>code.startsWith('Key')).map(([code,id])=>[id,code.slice(3)])));
  const dirs={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3};
  function stamp(e){
   const n=performance.now();
@@ -73,17 +76,27 @@
   const {up,tap,...rest}=data;
   return rest
  }
- function install({game,joystick,pad,ready,escape,help,unlock,enabled,sensitivity}){
+ function install({game,joystick,pad,ready,escape,help,unlock,enabled,sensitivity,keyMode='auto'}){
   const deck=new Timeline(),cap=joystick.querySelector('#stick');
   const keys=new Set(),fingers=new Map(),members=Object.fromEntries(buttons.map(k=>[k,new Set()]));
   let owner=null,cx=0,cy=0,travel=1,turn=false,x=0,y=0;
   let sprint=false,outer=1;
   const shift=code=>code==='ShiftLeft'||code==='ShiftRight';
-  const pc=()=>game.classList.add('keyboard');
-  // Coarse input includes touch laptops. A connected keyboard or mouse can
-  // turn on keycaps without changing pad geometry in the middle of a gesture.
-  if(matchMedia('(any-pointer:fine), (pointer:fine)').matches||
-    !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)&&screen.width>=1080)pc();
+  // Window size only changes control placement. A small window or a
+  // coarse pointer alone does not turn a desktop into a phone.
+  const fine=matchMedia('(any-pointer:fine), (pointer:fine)');
+  const mobile=navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||
+   (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let hardware=false;
+  function syncKeys(){
+   const on=keyMode==='on'||(keyMode==='auto'&&(hardware||fine.matches||!mobile));
+   game.classList.toggle('keyboard',on);
+   document.body.classList.toggle('showsKeys',on)
+  }
+  const pc=()=>{if(!hardware){hardware=true;syncKeys()}};
+  function setKeyMode(mode){keyMode=mode;syncKeys()}
+  fine.addEventListener?.('change',syncKeys);
+  syncKeys();
   window.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')pc()},{passive:true,capture:true});
   const kb=(i)=>{for(const code of keys)if(dirs[code]===i)return 1;return 0};
   function direction(t){
@@ -194,7 +207,7 @@
   function rebase(at){
    for(const key of buttons)if(deck.live[key])deck.press[key]=Math.max(at,deck.press[key])
   }
-  return {rebase,read:t=>deck.read(t),age:(key,t)=>deck.age(key,t),reset,get stick(){return {x,y}}}
+  return {setKeyMode,rebase,read:t=>deck.read(t),age:(key,t)=>deck.age(key,t),reset,get stick(){return {x,y}}}
  }
- globalThis.Controls=Object.freeze({Timeline,radial,STEP,install,hold,mapping});
+ globalThis.Controls=Object.freeze({Timeline,radial,STEP,install,hold,mapping,keyLabels});
 })();

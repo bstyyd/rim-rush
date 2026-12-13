@@ -2,15 +2,19 @@
 'use strict';
 const HUD=(()=>{
  const pad=$('#pad'),hud=$('#hud'),hint=$('#tip'),practice=$('#training'),signal=$('#signal'),pause=$('#pause');
- const {ceil,floor,round,min,max}=Math,keys=['J','K','U','I','O','L'];
+ const {ceil,floor,round,min,max}=Math;
  const H=Hoops;
- const roles=['投篮','变向','冲筐','招牌','热手','背身'];
+ const roles=['投篮','变向','冲筐','招牌','热手','背打'];
  const perk=$('#talent'),throttle=$('#throttle');
  const text=(el,t)=>{t=String(t);if(el.textContent!==t)el.textContent=t};
  const prop=(el,k,v)=>{if(el.style.getPropertyValue(k)!==v)el.style.setProperty(k,v)};
  const flag=(el,cls,on)=>{if(el.classList.contains(cls)!==!!on)el.classList.toggle(cls,!!on)};
  const show=(el,visible)=>{if(el.hidden===!!visible)el.hidden=!visible};
- pad.innerHTML=H.buttons.map((id,i)=>'<button id="'+id+'" data-key="'+keys[i]+'" aria-label="'+roles[i]+'"><i></i><span></span><b></b></button>').join('');
+ pad.innerHTML=H.buttons.map((id,i)=>{
+  const key=Controls.keyLabels[id],shortcuts=key+(id==='shoot'?' Space':'');
+  return '<button id="'+id+'" data-key="'+key+'" aria-keyshortcuts="'+shortcuts+'" aria-label="'+roles[i]+'">'+
+   '<i></i><span></span><b></b><kbd aria-hidden="true">'+key+'</kbd></button>'
+ }).join('');
  const actions=H.buttons.map(id=>{
   const el=$('#'+id);
   return {el,pic:el.querySelector('i'),label:el.querySelector('span'),number:el.querySelector('b'),graphic:null}
@@ -18,7 +22,8 @@ const HUD=(()=>{
  function button(i,name,t,limit,graphic,ready=false){
   const {el,pic,label,number}=actions[i];
   if(name!==label.textContent){
-   text(label,name);el.setAttribute('aria-label',name)
+   text(label,name);el.setAttribute('aria-label',name);
+   el.title=el.dataset.key+(i===0?' / 空格':'')+' · '+(i===5&&name==='背打'?'持球时背打，再按退出':name)
   }
   if(graphic!==actions[i].graphic){
    const cols=i===4?4:3;
@@ -144,9 +149,10 @@ const HUD=(()=>{
     own?(slam?0:p.cd[1]):loose?p.jumpCd:p.cd[2],70,own||loose?2:5,own&&ready&&s.phase==='play');
    button(3,'招牌',cool,move.cd*60,own?(player.id===0||player.id===10?6:Signatures.slams[move.style]?8:player.id===1||player.id===11?7:0):Signatures.defense.cut[move.style]?5:4);
    button(4,p.hot?ceil(p.hot/60)+' 秒':'热手',p.hot?0:100-p.energy,100,player.id,p.hot||p.energy>=100);
-   button(5,post?'面筐':'背身',own?p.postCd:0,42,'post',post);
+   button(5,post?'面筐':'背打',own?p.postCd:0,42,'post',post);
    const pivot=actions[5].el;
    flag(pivot,'inactive',!own);flag(pivot,'active',post);
+   if(pivot.disabled===own)pivot.disabled=!own;
    if(pivot.getAttribute('aria-pressed')!==String(post))pivot.setAttribute('aria-pressed',String(post));
    flag(actions[0].el,'pursuit',jam&&!p.jumpCd);
    flag(actions[1].el,'dry',own&&!fake&&!H.fit(p,post?H.FUEL.spin:H.FUEL.cross));
@@ -179,13 +185,13 @@ const HUD=(()=>{
    if(n<45)return '等陪练伸手抢断';
    if(p.post)return cue('护住了 · K 转身','护住了 · 点转身');
    if(g.escape)return '拉开距离，保持控球';
-   return cue('现在按 L 护球或 K 摆脱','点背身护球或变向摆脱')
+   return cue('现在按 L 护球或 K 摆脱','点背打护球或变向摆脱')
   }
   if(g.lesson===2){
    if(p.act?.kind==='shot'||s.owner<0)return '';
    if(g.spin)return cue('按 J 投篮或 U 冲筐','投篮或冲筐得分');
-   if(p.post)return cue('向右背打 · J 出手 / K 转身','向右背打，翻身或转身');
-   return cue('按 L 背身护球','点背身护球')
+   if(p.post)return cue('按 D 推进 · J 出手 / K 转身','向右背打，翻身或转身');
+   return cue('按 L 背打护球','点背打护球')
   }
   if(p.act?.kind==='block'||s.owner<0)return '';
   if(g.lesson===3){
@@ -214,8 +220,8 @@ const HUD=(()=>{
    const hook=H.rimDistance(p)<186&&(u.kg>=103||u.footwork==='post');
    return cue('K 转身 · J '+(hook?'勾手':'翻身跳投'),'点转身摆脱 · '+(hook?'勾手':'翻身')+'出手')
   }
-  if(own&&H.wall(s,p))return cue('路线被挡 · K 摆脱 / L 背打','路线被挡，变向或背打');
-  if(own&&q.act?.kind==='steal'&&H.active(s,q.side))return cue('K 摆脱 · L 护球','点摆脱或背身护球');
+  if(own&&H.wall(s,p))return cue('路线被挡 · K 摆脱 / L 背打','路线被挡，点变向或背打');
+  if(own&&q.act?.kind==='steal'&&H.active(s,q.side))return cue('K 摆脱 · L 护球','点摆脱或背打护球');
   if(p.tired)return '体力耗尽，回到刻度后可冲刺';
   if(!own&&(q.x-p.x)*Motion.direction(q.side)>41)return cue('Shift + 方向追防 · J 封盖','摇杆推到底追防，点盖帽');
   if(s.mode==='gym'&&p.fresh>12)return own?'招牌 · '+u.off.label:'招牌 · '+u.def.label;

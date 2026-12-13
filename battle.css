@@ -323,7 +323,7 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
 #pad button{--hue:#ff8641;--diam:clamp(48px,8.4dvmin,98px);width:var(--diam);height:var(--diam);border-radius:50%;position:relative;color:#fff;background:radial-gradient(ellipse at 50% 15%,var(--hue),#10152e 90%);border:2px solid var(--hue);outline:2px solid #07071bd9}
 #pad button svg{width:53%;height:53%}
 #pad span{position:absolute;bottom:-1.35em;font-weight:900;font-size:max(.78em,12px);text-shadow:1px 1px #000,-1px -1px #01021a}
-#pad button:before{position:absolute;content:attr(data-key);top:-5px;left:-5px;border-radius:5px;min-width:1.28em;line-height:1.23em;padding:1px;color:#1c1320;font:bold .88em Arial;background:#fff1ca;box-shadow:0 2px 2px #030119b8;z-index:1}
+#pad button kbd{display:none;pointer-events:none}
 #pad button i{position:absolute;inset:1px;border-radius:50%;background-image:var(--art-skills,url(assets/skills.webp));background-size:300% 300%;background-position:var(--pos);box-shadow:inset 0 0 0 1px #0006;pointer-events:none}
 #pad button b{display:grid;place-items:center;position:absolute;inset:0;border-radius:50%;pointer-events:none;font:italic 900 1.35em Arial;color:#fff;text-shadow:0 2px 3px #020111}
 #pad button.locked b{background:#060d20a0}
@@ -362,7 +362,6 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
  #joystick{display:grid;opacity:.86;bottom:calc(var(--low) + 1dvmin);left:calc(var(--gutter) + 1dvmax)}
  #pad{inset:auto calc(var(--gutter) + 1dvmax) calc(var(--low) + 2.5dvmin) auto;width:calc(3.64 * var(--d));height:calc(2.67 * var(--d));font-size:calc(var(--d)*.26)}
  #pad button{position:absolute;--diam:var(--d);opacity:.94}
- #pad button:before{display:none}
  #pad button span{bottom:-.66em;font-size:max(.74em,10px);padding:1px 5px;border-radius:5px;background:#070a1add}
  #pad #shoot{right:0;bottom:0;--diam:calc(var(--d)*1.32)}
  #pad #shoot span{font-size:max(.91em,12px);bottom:-.4em}
@@ -529,8 +528,17 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
 #keyHelp .speedKeys kbd{color:#74ffe0;border-color:#67f0df80}
 #keyHelp .shotKeys,#game[data-mode=rack] #keyHelp .speedKeys,#game[data-mode=rack] #keyHelp .moveKeys{display:none}
 #game[data-mode=rack] #keyHelp .shotKeys{display:block}
-#game.keyboard #pad button:before{display:grid;place-content:center;min-width:1.48em;min-height:1.48em;color:#171427;border-radius:.35em;background:linear-gradient(#fffdf0,#ffe8af);font:900 clamp(12px,2.1dvmin,22px)/1 Arial;box-shadow:0 2px 0 #cf8d30,0 0 0 2px #100e24;left:-.15em;top:-.15em}
-#game.keyboard #pad button.press:before{background:#7cffdf;box-shadow:0 2px 0 #2ea482,0 0 0 2px #100e24}
+/* Keycaps stay above artwork, cooldowns and the shot meter. */
+#game.keyboard #pad button kbd{
+ position:absolute;top:-.27em;left:-.27em;z-index:4;display:grid;place-items:center;
+ width:1.64em;height:1.58em;border-radius:.34em;color:#181229;
+ background:linear-gradient(#fffdf4,#ffe199);border:1px solid #fff5d4;
+ font:900 clamp(14px,2.45dvmin,25px)/1 "Courier New",monospace;
+ box-shadow:0 2px 0 #c08632,0 1px 0 2px #0e0d22,0 3px 6px #06061b8c
+}
+#game.keyboard #pad button.press kbd{background:#76ffda;border-color:#cefff2;box-shadow:0 2px 0 #209580,0 1px 0 2px #100e24}
+#game.keyboard #pad #post.inactive{visibility:visible;opacity:.64;filter:saturate(.45)}
+#game.keyboard #pad #post.inactive kbd{background:#d0d0e5;border-color:#eee;box-shadow:0 2px 0 #6c658b,0 1px 0 2px #100e24}
 #game.keyboard #pad button span{white-space:nowrap}
 #sheet #how{color:#a4e3ff}
 #sheet #guide b{display:flex;align-items:center;gap:.52em}
@@ -544,7 +552,7 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
  #pad #post span{bottom:-.55em}
  #keyHelp{left:calc(var(--gutter) + 1dvmax);font-size:clamp(10px,1.85dvmin,17px);bottom:calc(var(--low) + var(--stick) + 2.27dvmin);padding:.57em .76em;gap:.37em}
  #game[data-mode=rack] #keyHelp{bottom:var(--low)}
- #game.keyboard #pad button:before{font-size:clamp(10px,calc(var(--d)*.245),21px);top:-.18em;left:-.18em}
+ #game.keyboard #pad button kbd{font-size:clamp(11px,calc(var(--d)*.265),23px);top:-.17em;left:-.17em}
  #game.keyboard #throttle{font-size:max(10px,calc(.089 * var(--stick)))}
 }
 @media(max-height:580px),(max-width:580px){
@@ -638,4 +646,16 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
  #sheet:has(.bio) .buttons button{font-size:clamp(11px,3.95dvmin,13px);letter-spacing:0}
  #sheet:has(#cinema){padding:2.6dvmin;gap:1.7dvmin}
  #cinema{height:54dvmin}
+}
+
+#releaseVersion{font:700 clamp(10px,1.3dvmin,15px)/1 Arial;letter-spacing:.02em;margin-left:.95em;padding:.32em .52em;color:#e1ddec;background:#101122b5;border:1px solid #d7ceff40;border-radius:.4em}
+#help kbd{display:none;border-radius:.3em;background:#41415d;box-shadow:0 1px 0 #78759a;border:1px solid #a998ca77;color:#fff5ca;font:900 1em/1.45 Arial;min-width:1.6em}
+.showsKeys #help kbd{display:inline-block}
+#sheet #tryPost{color:#91ffe6}
+@media(max-width:900px),(max-height:530px){
+ #releaseVersion{font-size:10px;margin-left:.6em}
+ #help kbd,.showsKeys #help kbd{display:none}
+}
+@media(max-aspect-ratio:1/1) and (orientation:portrait) and (max-height:640px),(orientation:landscape) and (max-width:640px){
+ #releaseVersion{margin-left:.27em;font-size:9px;padding:.1em .27em}
 }

@@ -116,6 +116,13 @@ function moves(id,side=editSide){
  if(!linked)wire('#tryPlayer',()=>Showcase.trainWith(id));
  preview(id)
 }
+function postPractice(fromClick=true){
+ if(linked||playing)return;
+ hide();difficulty=3;
+ Object.assign(gymOptions,{lesson:2,partner:1,free:false});
+ if(fromClick)landscape();
+ start()
+}
 function explain(){
  const match=playing&&!ended;
  if(match){controls.reset();paused=!linked}
@@ -125,7 +132,7 @@ function explain(){
   ['WASD','移动 · Shift 冲刺','方向键也能移动。按住 Shift 或摇杆推到外圈冲刺，停冲后自动回气。'],
   ['J','投篮 / 盖帽','也可用空格。按住投篮，进入绿区时松手。防守等收球再起跳，落后可冲刺追帽。'],
   ['K','变向 / 盯防','贴身点按可摆脱，起跳前点按可虚晃。防守按住自动跟防，站稳能挡直线突破。'],
-  ['L','背身护球','点一次背身，再点退出。朝篮下推进，K 转身过人，J 翻身跳投。强壮球员近筐可勾手。'],
+  ['L','背打 / 背身护球','持球点一次进入背打，再点退出。朝篮下推进，K 转身过人，J 翻身跳投，内线近筐能勾手。'],
   ['U','冲筐 / 抢断','体力够、路线空时能扣篮。防守要等球运到身前、接近地板再掏。抢空后收手较慢。'],
   ['I','招牌动作','随球权切换进攻和防守招牌，冷却各自计算。跳投类招牌也可以按住精投。'],
   ['O','热手','金色能量攒满后开启 9 秒。青色冲刺条独立，见底后回到刻度处才能再冲刺。'],
@@ -142,7 +149,7 @@ function explain(){
   '<button data-guide="'+i+'" aria-pressed="'+(i===0)+'">'+n+'</button>').join('')+'</nav>';
  popup(title,tabs+'<div id="guide" data-view="0">'+(rack?[['J / 空格','投篮','按住投篮，白线进入绿区时松手。轻点会自动出手。']]:rows).map(item).join('')+'</div>'+extra+
   '<p class="keys">'+k('H','按键说明')+'　'+k('Esc',linked?'房间菜单':'暂停')+'　'+rules+'</p>'+
-  '<div class="buttons">'+(!match&&!linked?'<button id="tryNow" class="primary">去练习场</button>':'')+'<button id="ok" class="'+(match?'primary':'secondary')+'">'+(match?'继续游戏':'知道了')+'</button></div>',done);
+  '<div class="buttons">'+(!match&&!linked?'<button id="tryNow" class="primary">去练习场</button><button id="tryPost" class="secondary">练背打</button>':'')+'<button id="ok" class="'+(match?'primary':'secondary')+'">'+(match?'继续游戏':'知道了')+'</button></div>',done);
  document.querySelectorAll('[data-guide]').forEach(tab=>tab.onclick=()=>{
   const page=tab.dataset.guide;
   $('#guide').dataset.view=page;
@@ -150,6 +157,7 @@ function explain(){
   modal.scrollTop=0
  });
  wire('#ok',done);
+ if(!match&&!linked)wire('#tryPost',()=>postPractice());
  if(!match&&!linked)wire('#tryNow',()=>{hide();difficulty=3;landscape();start()})
 }
 function paintBackdrop(){
@@ -312,7 +320,8 @@ wire('#full',async()=>{
 });
 
 const joystick=$('#joystick');
-const prefs={music:true,track:-1,musicVolume:47,fxVolume:84,haptic:false,pad:0,sensitivity:1,detail:'auto',assist:true};
+const prefs={music:true,track:-1,musicVolume:47,fxVolume:84,haptic:false,pad:0,sensitivity:1,detail:'auto',assist:true,keyMode:'auto'};
+const keyModes={auto:'自动',on:'常显',off:'隐藏'};
 const padSizes=['标准','大','小'];
 const canBuzz=typeof navigator.vibrate==='function'&&navigator.maxTouchPoints>0;
 try{
@@ -326,8 +335,15 @@ try{
   if([.8,1,1.25].includes(saved.sensitivity))prefs.sensitivity=saved.sensitivity;
   if(['auto','economy','high'].includes(saved.detail))prefs.detail=saved.detail;
   if(saved.assist===false)prefs.assist=false;
+ if(['on','off'].includes(saved.keyMode))prefs.keyMode=saved.keyMode;
  if([1,2].includes(saved.pad))prefs.pad=saved.pad
 }catch{}
+if(new URLSearchParams(location.search).get('keys')==='1'){
+ prefs.keyMode='on';remember();
+ // Apply a shared keyboard link once, then respect changes made in settings.
+ const here=new URL(location.href);here.searchParams.delete('keys');
+ try{history.replaceState(history.state,'',here.href)}catch{}
+}
 game.dataset.pad=String(prefs.pad);
 function remember(){
  try{localStorage.setItem('rim-rush-settings',JSON.stringify({...prefs,track:prefs.track===-2?-1:prefs.track,muted}))}catch{}
@@ -352,7 +368,7 @@ Renderer.tune(prefs.detail);
 function settingsRow(){
  return '<div id="feedback"><button id="allSound"></button><button id="bgm"></button><button id="tunes">选曲 / 音量</button>'+
   (canBuzz?'<button id="buzz"></button>':'')+
-  '<button id="padSize"></button><button id="joystickSpeed"></button><button id="quality"></button><button id="helpTip"></button></div>'
+  '<button id="padSize"></button><button id="joystickSpeed"></button><button id="quality"></button><button id="helpTip"></button><button id="keyMode"></button></div>'
 }
 function feedbackMenu(){
  const update=(key,label,on)=>{
@@ -364,6 +380,9 @@ function feedbackMenu(){
   if(canBuzz)update('#buzz','震感',prefs.haptic);
 
    update('#helpTip','提示',prefs.assist);
+   $('#keyMode').textContent='键位 '+keyModes[prefs.keyMode];
+   $('#keyMode').title='切换电脑键位显示方式';
+   $('#keyMode').setAttribute('aria-pressed',String(game.classList.contains('keyboard')));
    $('#joystickSpeed').textContent='摇杆 '+(prefs.sensitivity===1?'标准':prefs.sensitivity>1?'灵敏':'细腻');
    $('#quality').textContent='画质 '+({auto:'自动',economy:'流畅',high:'高清'})[prefs.detail];
   if($('#padSize')){
@@ -387,6 +406,10 @@ function feedbackMenu(){
 
  wire('#quality',()=>{prefs.detail=({auto:'economy',economy:'high',high:'auto'})[prefs.detail];Renderer.tune(prefs.detail);if(prefs.detail==='high')upgradeArt();remember();sync()});
  wire('#joystickSpeed',()=>{prefs.sensitivity=prefs.sensitivity===1?1.25:prefs.sensitivity>1?.8:1;remember();sync()});
+ wire('#keyMode',()=>{
+  prefs.keyMode=({auto:'on',on:'off',off:'auto'})[prefs.keyMode];
+  controls.setKeyMode(prefs.keyMode);remember();sync();sound('tap')
+ });
  wire('#helpTip',()=>{prefs.assist=!prefs.assist;remember();sync()});
  sync()
 }
@@ -398,7 +421,7 @@ function updateOfflineLabel(){
  label.textContent=offlineNote;label.disabled=!offlineAction;label.onclick=offlineAction
 }
 function settingsMenu(){
- popup('游戏设置',settingsRow()+'<p>左侧空白处也能拉出摇杆。自动画质不改变操作和判定速度。<br>v2.2.0　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
+ popup('游戏设置',settingsRow()+'<p>左侧空白处也能拉出摇杆。自动画质不改变操作和判定速度。<br>'+$('#releaseVersion').textContent+'　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
  feedbackMenu();updateOfflineLabel();wire('#doneSettings',hide)
 }
 wire('#settings',settingsMenu);

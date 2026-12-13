@@ -3,7 +3,7 @@ const STEP=Controls.STEP;
 let lastTime=0,accum=0,previous=null,link=null,finishTimer=0;
 let errors=null,clockAlert=0;
 const controls=Controls.install({
- game,joystick,pad:$('#pad'),
+ game,joystick,pad:$('#pad'),keyMode:prefs.keyMode,
  ready:()=>playing&&!paused&&!ended&&!modal.open,
  enabled:key=>(state?.mode!=='rack'||key==='shoot')&&(key!=='post'||state?.owner===seat),
  help:()=>{
@@ -294,7 +294,10 @@ function loop(){
 if(compactArt)previewIcons(true);
 changeMap(stage);refresh();requestAnimationFrame(loop);
 const invite=location.hash.match(/^#room=(\d{6})$/);
-if(invite||Rooms.lan&&location.hash==='#phones'){
+if(location.hash==='#backdown'){
+ try{history.replaceState(null,'',location.href.split('#')[0])}catch{}
+ postPractice(false)
+}else if(invite||Rooms.lan&&location.hash==='#phones'){
  try{history.replaceState(null,'',location.href.split('#')[0])}catch{}
  if(invite)roomMenu(invite[1]);else phoneWelcome()
 }
@@ -351,7 +354,7 @@ async function installOffline(){
    .catch(()=>navigator.serviceWorker.getRegistration());
   if(!sw)throw Error('No active worker');
   function check(){
-   if(sw.waiting?.state==='installed'){++packSerial;setInstallNote('新版就绪，关闭所有游戏页后重开')}
+   if(sw.waiting?.state==='installed'){++packSerial;setInstallNote('新版就绪 · 点此更新',()=>location.assign('./play.html'))}
    else if(sw.installing)setInstallNote(sw.active?'正在更新游戏':'正在准备离线包');
    else if(navigator.serviceWorker.controller)fillCache();
    else if(!sw.active)setInstallNote('重试下载离线包',installOffline)

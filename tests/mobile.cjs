@@ -7,7 +7,7 @@ async function test(){
  const errors=[];
  try{
   for(const [width,height] of [[844,390],[390,844],[667,320],[360,740],[915,412],[1024,768],[568,265],[740,280],[812,375],[800,360]]){
-   const pg=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width,height},deviceScaleFactor:1});
+   const pg=await browser.newPage({isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36',viewport:{width,height},deviceScaleFactor:1});
    pg.on('pageerror',e=>errors.push(e.message));pg.setDefaultTimeout(20000);
    await pg.goto(base,{timeout:42000});
    await pg.evaluate(()=>{Object.defineProperty(document,'fullscreenEnabled',{value:false})});

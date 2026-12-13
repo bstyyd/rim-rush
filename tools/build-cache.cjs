@@ -2,7 +2,16 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const root=path.join(__dirname,'..');
-const files=['index.html','manifest.webmanifest','style.css','battle.css',
+// A version users can read before they enter a match.
+const indexPath=path.join(root,'index.html');
+const wanted='<i id="releaseVersion">v'+require('../package.json').version+'</i>';
+const index=fs.readFileSync(indexPath,'utf8');
+if(!index.includes(wanted)){
+ const next=index.replace(/<i id="releaseVersion">[^<]+<\/i>/,wanted);
+ if(next===index||process.argv.includes('--check'))throw Error('Version in index.html must match package.json');
+ fs.writeFileSync(indexPath,next)
+}
+const files=['index.html','play.html','manifest.webmanifest','style.css','battle.css',
  ...['src','vendor','assets'].flatMap(d=>fs.readdirSync(path.join(root,d))
   .filter(f=>/\.(?:js|svg|webp|png|mp3)$/.test(f)).map(f=>d+'/'+f))].sort();
 const hash=crypto.createHash('sha256');
