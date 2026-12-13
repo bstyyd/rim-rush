@@ -18,6 +18,8 @@ const server=process.env.GAME_URL?null:require('./preview.cjs');
   await pg.goto(base);
   const bundle=base.startsWith('file:');
   if(!bundle){
+   const manifest=require('node:fs').readFileSync(require.resolve('../bundle-version.js'),'utf8');
+   const total=JSON.parse(manifest.match(/const FILES=(\[[\s\S]+?\]);/)[1]).length;
    const heads=await pg.evaluate(()=>performance.getEntriesByType('resource').filter(e=>/\/h\d+\.webp/.test(e.name)).length);
    assert.ok(heads<=12,'Unselected roster pages loaded '+heads+' faces');
    if(await pg.evaluate(()=>offlineAction===installOffline)){
@@ -33,17 +35,17 @@ const server=process.env.GAME_URL?null:require('./preview.cjs');
      const cache=await caches.open((await caches.keys()).find(k=>k.startsWith('rim-rush:')));
      return (await cache.keys()).length
     });
-    assert.ok(saved>20&&saved<187);
+    assert.ok(saved>20&&saved<total);
     resume();await pg.reload();
     await pg.waitForFunction(()=>packStopped&&offlineNote.includes('继续下载 '));
     const checkpoint=await pg.evaluate(()=>Number(offlineNote.match(/\d+/)[0]));
-    assert.ok(checkpoint>=saved&&checkpoint<187);
+    assert.ok(checkpoint>=saved&&checkpoint<total);
     console.log('Paused with',saved,'files, restored',checkpoint,'on reload');
     await pg.tap('#settings');await pg.tap('#offlineNote');await pg.tap('#doneSettings')
    }
    await pg.waitForFunction(()=>navigator.serviceWorker.controller!==null&&offlineNote.includes('已可离线'),{},{timeout:process.env.GAME_URL?1800000:75000});
    const count=await pg.evaluate(async()=>{const list=await caches.keys();return (await (await caches.open(list.find(k=>k.startsWith('rim-rush:')))).keys()).length});
-   assert.ok(count>=187);
+   assert.equal(count,total);
    console.log(count,'cached assets')
   }
   await pg.context().setOffline(true);

@@ -336,7 +336,7 @@ async function fillCache(){
    if(packStopped||!navigator.onLine){setInstallNote('继续下载 '+status,()=>pauseCache(false));return}
    if(failed&&++failures>2)throw Error('network failure');
    if(!failed)failures=0;
-   setInstallNote('离线包 '+status+' · 暂停',()=>pauseCache(true));
+   setInstallNote('下载中 '+status+' · 点此暂停',()=>pauseCache(true));
    op='rim:more';
    if(failed)await new Promise(resolve=>setTimeout(resolve,1500))
   }

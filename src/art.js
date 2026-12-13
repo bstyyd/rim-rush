@@ -2,7 +2,34 @@
 const $ = s => document.querySelector(s);
 const roster=Players;
 const mediaUrl=name=>window.rimArt?.[name]||'assets/'+name+'.webp';
-const imageAt=(name,priority='auto')=>{const i=new Image();i.fetchPriority=priority;i.src=mediaUrl(name);return i};
+// Pages may reset individual image requests on a slow connection. Keep the
+// thumbnail or SVG live during bounded retries. An old timer must never
+// replace a freshly selected venue or a different player.
+function retryArt(img,attached=false){
+ const src=img.src;
+ if(!/^https?:/.test(src))return false;
+ const url=new URL(src),n=Number(url.searchParams.get('artTry')||0);
+ const delay=[550,1600,4300][n];
+ if(!delay||url.origin!==location.origin||!url.pathname.endsWith('.webp'))return false;
+ url.searchParams.set('artTry',n+1);
+ setTimeout(()=>{
+  if(img.src===src&&(!attached||img.isConnected)&&!img.naturalWidth)img.src=url.href
+ },delay);
+ return true
+}
+document.addEventListener('error',event=>{
+ if(event.target instanceof HTMLImageElement)retryArt(event.target,true)
+},true);
+function imageAt(name,priority='auto'){
+ const img=new Image();
+ img.fetchPriority=priority;
+ img.ready=new Promise(resolve=>{
+  img.onload=()=>resolve(true);
+  img.onerror=()=>{if(!retryArt(img))resolve(false)}
+ });
+ img.src=mediaUrl(name);
+ return img
+}
 const stages=['天台夜场','海滨落日','冠军主场','霓虹雨巷','高架街区','雪山极光','山城灯火','月下樱桥','地球轨道'];
 const stageArt=[],thumbs=[];
 let stage=0;
@@ -29,7 +56,14 @@ function previewIcons(on){
  }
 }
 const faces=[],portraits=[],openers=[],alternates=[],sheets=[];
-const stripAt=id=>sheets[id]||(sheets[id]=imageAt('picks'+id,'high'));
+function stripAt(id){
+ if(!sheets[id]){
+  const strip=sheets[id]=imageAt('picks'+id,'high');
+  const sync=()=>document.documentElement.style.setProperty('--strip'+id,'url("'+strip.src+'")');
+  sync();strip.ready.then(ok=>{if(ok)sync()})
+ }
+ return sheets[id]
+}
 function faceAt(id){
  if(!faces[id]){
   const img=faces[id]=imageAt('h'+id,'high');
@@ -42,7 +76,12 @@ function controlPicture(name){
  const asset=compactArt?'mini'+name:name;
  if(!iconSheets.has(asset)){
   const im=imageAt(asset,'high');
-  iconSheets.set(asset,im.decode().then(()=>true,()=>false))
+  iconSheets.set(asset,im.ready.then(ok=>{
+   if(ok&&im.src.includes('artTry=')&&asset===(compactArt?'mini'+name:name)){
+    document.documentElement.style.setProperty('--art-'+name,'url("'+im.src+'")')
+   }
+   return ok
+  }))
  }
  return iconSheets.get(asset)
 }

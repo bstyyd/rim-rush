@@ -74,6 +74,10 @@
    // Decisions are made from the selected player's strengths. The tendency is
    // a game parameter, not a real-world shot-frequency statistic.
    const outside=outsideRate[u.id],postGame=[3,8,14,15,20,21,24,25,26,37].includes(u.id);
+   const fadePost=[1,11,12].includes(u.id)&&pick(84)<(u.id===1?.6:.36);
+   const lowBlock=(u.id===15||u.id===37)&&pick(36)<.59;
+   const pullUp=[13,16,28,30].includes(u.id);
+   const paintMove=[5,14,16,20,24,28,30,31,34].includes(u.id);
    const urgent=s.shotClock<74||s.time<91&&!s.extra;
    const wait=round((l===0?57:normal?36:26)+pick(7)*36);
    const trailing=s.score[1-i]-s.score[i]>=3;
@@ -89,27 +93,61 @@
    }
    const shotGoal=roll<outside||(trailing&&s.time<660&&!s.extra&&u.three>=72);
    const attack=finishingRate[u.id];
-   const post=!shotGoal&&(pick(13)>attack||postGame&&pick(36)<.26);
+   const post=!shotGoal&&(fadePost||lowBlock||pick(13)>attack||postGame&&pick(36)<.26);
    const rush=!post&&!shotGoal;
-   const early=[2,13,17,28].includes(u.id)&&shotGoal&&pick(19)<.64&&spent>=8&&gap>147&&rating.worth===3&&rating.d<666;
+   const early=[2,13,17,28].includes(u.id)&&shotGoal&&pick(19)<(u.id===13?.28:.64)&&spent>=8&&gap>147&&rating.worth===3&&rating.d<666;
    if(early)return ready&&u.id!==28?{skill:true,heat}:{shoot:true,heat};
    const swiping=d?.kind==='steal'&&d.t>=(hard?5:normal?7:11);
    if(p.post){
     const age=180-p.post;
-    if(((swiping&&age>=3)||(age>21&&pick(61)<.29))&&p.stamina>=H.FUEL.spin&&!p.cd[0])return {burst:true,x:front*.7,y:-lane};
-    if(age>22+pick(29)*19||p.stamina<12||urgent||rimDist<125)return {shoot:true,y:lane,heat};
+    if(((swiping&&age>=3)||(age>21&&pick(61)<(fadePost?.14:u.id===24?.48:.29)))&&p.stamina>=H.FUEL.spin&&!p.cd[0])return {burst:true,x:front*.7,y:-lane};
+    if(age>(lowBlock?37:22)+pick(29)*19||p.stamina<12||urgent||rimDist<125)return {shoot:true,y:lane,heat};
     return {x:front,y:lane*.15,heat}
    }
    if(!urgent&&!p.shield&&swiping&&gap<145&&pick(77)<(hard?.57:normal?.33:.11)){
     if(!p.cd[0]&&H.fit(p,H.FUEL.cross))return {burst:true,x:front*.78,y:-lane};
     if(!p.postCd&&H.fit(p,16))return {post:true}
    }
-   if(!urgent&&!shotGoal&&postGame&&rimDist<343&&gap<157&&spent>wait&&spent<165
+   // Fade from the elbow, take bigger defenders to the low block, or turn
+   // a clear lane into a transition drive. Only visible body positions count.
+   if(!urgent&&!shotGoal&&s.mode!=='gym'&&spent<145&&p.stamina>43&&gap<165&&!p.postCd&&!p.turn){
+    if(fadePost&&rimDist<339&&rimDist>200&&rating.worth===2&&spent>min(wait,40))return {post:true};
+    if(lowBlock&&rimDist<266&&spent>35)return {post:true}
+   }
+   if(!urgent&&!shotGoal&&postGame&&!lowBlock&&rimDist<343&&gap<157&&spent>wait&&spent<165
      &&(post||pick(36)<.38)&&!p.postCd&&p.stamina>43&&!p.turn&&s.mode!=='gym')return {post:true};
    const angle=lane*(u.id===7?231:98+pick(15)*65);
-   const aim=shotGoal?rim-front*(u.id===7?174:u.id===13?581:464):post?rim-front*(postGame?221+pick(8)*91:293+pick(8)*44):rim-front*105;
-   const pathY=shotGoal?angle:post?lane*84:lane*(rimDist>326?95:14);
+   const aim=shotGoal?rim-front*(u.id===7?174:u.id===13?581:464):post?rim-front*(lowBlock?128:fadePost?245:postGame?221+pick(8)*91:293+pick(8)*44):rim-front*105;
+   const pathY=shotGoal?angle:post?lane*(lowBlock?32:fadePost?54:84):lane*(rimDist>326?95:14);
+   // Vary rhythm and side without inspecting the other player's next input.
+   if(!urgent&&spent<125){
+    if(rush&&(u.id===0||u.id===10)&&p.burst&&rimDist>392&&gap>127&&p.stamina>62){
+     return {...stride(rim-front*136,lane*42),sprint:true}
+    }
+    if(shotGoal&&u.id===7&&spent<102){
+     if(abs(p.y)<202&&p.stamina>27)return {...stride(rim-front*226,lane*231),sprint:gap<172};
+     if(abs(p.y)>=202&&rating.d<586){
+      if(p.drive>.19&&gap>135)return {heat};
+      if(skill&&gap<157)return {skill:true,y:sign(p.y),heat};
+      if(rating.worth===3&&(space||gap>123))return {shoot:true,heat}
+     }
+    }
+    if(shotGoal&&u.id===13&&rating.worth===3&&rating.d<670&&!p.turn&&pick(19)>=.28){
+     if(spent<21&&p.stamina>55)return {...stride(rim-front*531,lane*121),sprint:true};
+     if(p.brake&&rating.shade<.35)return {shoot:true,heat}
+    }
+    if(!shotGoal&&pullUp&&u.id!==13&&rimDist>359&&p.stamina>51&&spent<44&&pick(55)<.66){
+     return {...stride(rim-front*232,lane*74),sprint:true}
+    }
+    if(!shotGoal&&pullUp&&p.brake&&rimDist<376&&rating.worth===2&&rating.shade<.42&&gap>91)return {shoot:true,heat};
+    if(!shotGoal&&u.id===34&&p.turn&&rimDist<368){
+     if(skill)return {skill:true,y:-lane,heat};
+     if(rimDist<180)return {shoot:true,heat};
+     return {...stride(rim-front*82,lane*33),sprint:p.stamina>37}
+    }
+   }
    const guard=[5,16,31,33,34].includes(u.id);
+   if(!shotGoal&&guard&&p.turn&&rimDist<360&&rating.worth===2&&skill&&[5,16,33].includes(u.id))return {skill:true,y:-lane};
    if(spent>wait&&guard&&!shotGoal&&rimDist<389&&gap<177&&!p.cd[0]&&abs(p.y)<155&&!p.turn){
     return {burst:true,x:front*.36,y:sign(p.y-q.y)||lane}
    }
@@ -118,11 +156,13 @@
    // Feed post scorers before they drift outside, and let guards
    // flow straight from a change of direction into a pull-up.
    if(spent>wait&&!shotGoal&&rating.worth===2){
+    if(lowBlock&&!p.turn&&!p.postCd&&gap<176&&p.stamina>44&&spent<105&&rimDist>258)return go;
     if(skill&&((u.id===1&&rimDist<347)||(u.id===14&&rimDist<250)||(u.id===37&&rimDist<309)))return {skill:true,y:-lane};
     if(guard&&p.turn&&rimDist<297&&rating.shade<.32)return skill?{skill:true}:{shoot:true}
    }
    // Brake before a jumper. An open shooting window may close during the stop.
    if(shotGoal&&spent>wait&&spent<200&&rating.worth===3&&rating.d<652&&!urgent){
+    if(p.retreat&&rating.d<585&&(u.id===19||u.id===38)&&rating.shade<.35)return {shoot:true,heat};
     if(gap<159&&!p.cd[0]&&!p.turn&&p.stamina>=H.FUEL.cross&&spent<150&&rating.d<590){
      return {burst:true,x:-front*.45,y:abs(p.y)>135?-sign(p.y):lane}
     }
@@ -131,7 +171,7 @@
    }
    if(urgent||spent>360||spent>wait&&shotGoal&&rating.worth===3&&rating.d<681&&space&&(u.id!==7||abs(p.y)>164)){
     if(inRange&&u.dunk>=86)return {rush:true};
-    if(skill&&H.shootingSkills.includes(u.off.style)&&!urgent&&!(rating.worth===3&&[5,14,20,24,28,30,31].includes(u.id)))return {skill:true,y:lane};
+    if(skill&&H.shootingSkills.includes(u.off.style)&&!urgent&&!(rating.worth===3&&paintMove))return {skill:true,y:lane};
     return {shoot:true,heat}
    }
    if(spent<min(wait,28)&&p.fresh&&rimDist<756&&!post)return {heat};
@@ -145,7 +185,7 @@
    }
    if(spent>wait){
     if((!post||u.id===27)&&skill&&!H.shootingSkills.includes(u.off.style)&&rimDist<596)return {skill:true};
-    if(skill&&H.shootingSkills.includes(u.off.style)&&!(shotGoal&&[5,14,20,24,28,30,31].includes(u.id))&&((!shotGoal&&rimDist<(u.id===11?254:u.id===8?295:u.id===5?366:321)&&rating.worth===2)||shotGoal&&rating.d<623))return {skill:true,y:lane};
+    if(skill&&H.shootingSkills.includes(u.off.style)&&!(shotGoal&&paintMove)&&((!shotGoal&&rimDist<(u.id===11?254:u.id===8?295:u.id===5?366:321)&&rating.worth===2)||shotGoal&&rating.d<623))return {skill:true,y:lane};
     if(!rush&&post&&rimDist<344&&rating.worth===2&&(space||spent>127||u.id===8&&spent>83))return {shoot:true};
     if(!rush&&shotGoal&&rating.worth===3&&rating.d<665&&spent>147)return {shoot:true};
     if(rush&&(inRange||rimDist<192))return u.dunk>=78?{rush:true}:{shoot:true};

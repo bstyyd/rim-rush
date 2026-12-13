@@ -26,8 +26,11 @@ function popup(title,html,exit=hide){
 const rateNames=[['three','三分'],['mid','中投'],['finish','终结'],['dunk','扣篮'],['block','盖帽'],['board','篮板'],['steal','抢断'],['handle','控球'],['pace','速度']];
 const spots=['弧顶三分','侧翼中投','篮下扣篮','近筐上篮','底角三分','超远三分'];
 const infoOf=p=>p.team+(p.no!==''?' · '+p.no+' 号':'')+'　'+p.cm+' cm';
-let drawing=0;
-function stopPreview(){if(drawing)cancelAnimationFrame(drawing);drawing=0}
+let drawing=0,previewCleanup=null;
+function stopPreview(){
+ if(drawing)cancelAnimationFrame(drawing);
+ drawing=0;previewCleanup?.();previewCleanup=null
+}
 function preview(id){
  const p=roster[id],canvas=$('#model'),ctx=canvas.getContext('2d');
  const startTime=performance.now();
@@ -92,7 +95,7 @@ function comparePlayers(side){
   if(live)drawing=requestAnimationFrame(draw)
  };
  const update=()=>{if(!canvas.isConnected)return;stopPreview();draw(performance.now())};
- for(const a of pair)faceAt(a.id).decode().then(update).catch(()=>{});
+ for(const a of pair)faceAt(a.id).ready.then(ok=>{if(ok)update()});
  update();
  wire('#stance',()=>{live=!live;$('#stance').textContent=live?'看直立身高':'看运球姿势';update()})
 }
@@ -107,14 +110,10 @@ function moves(id,side=editSide){
   '<div class="insight"><div class="ratings">'+stat+'</div>'+
   skill('天赋',p.passive,p.tip)+skill('进攻',p.off.label,p.off.description,p.off.cd)+
   skill('防守',p.def.label,p.def.description,p.def.cd)+skill('热手',p.heat.label,p.heat.description,9)+'</div></div>'+
-  '<div class="buttons"><button class="secondary" id="backBio">返回选人</button><button class="secondary" id="compare">身高对比</button>'+practice+'</div>');
+  '<div class="buttons"><button class="secondary" id="backBio">返回选人</button><button class="secondary" id="compare">身高对比</button><button class="secondary" id="watchPlay">'+icon('play')+'招牌演示</button>'+practice+'</div>');
  wire('#backBio',hide);wire('#compare',()=>comparePlayers(side));
- if(!linked)wire('#tryPlayer',()=>{
-  if(choices[0]!==id)choices=[id,choices[0]];
-  editSide=0;difficulty=3;
-  gymOptions.spot=Signatures.slams[p.off.style]?2:([14,20,24,31,34].includes(id)?3:p.three>=91?0:1);
-  gymOptions.partner=0;gymOptions.lesson=0;hide();landscape();start()
- });
+ wire('#watchPlay',()=>Showcase.watch(id,side));
+ if(!linked)wire('#tryPlayer',()=>Showcase.trainWith(id));
  preview(id)
 }
 function explain(){
@@ -157,6 +156,9 @@ function paintBackdrop(){
  const id=stage;
  const small=stagePreview(id),scene=$('.scene');
  scene.style.backgroundImage='url("'+small.src+'")';
+ small.ready.then(ok=>{
+  if(ok&&stage===id&&(compactArt||!stageArt[id]?.naturalWidth))scene.style.backgroundImage='url("'+small.src+'")'
+ });
  if(compactArt)return;
  const art=getStage(id);
  const reveal=()=>{if(stage===id)scene.style.backgroundImage='url("'+art.src+'")'};
@@ -169,15 +171,16 @@ function upgradeArt(){
  paintBackdrop();
  document.querySelectorAll('.star img').forEach((el,i)=>{
   const large=matchupArt(choices[i],i).sprite;
-  if(large.src!==el.src)large.decode().then(()=>{if(el.isConnected)el.src=large.src}).catch(()=>{})
+  if(large.src!==el.src)large.ready.then(ok=>{if(ok&&el.isConnected)el.src=large.src})
  })
 }
 function pickArt(id){
  if(!compactArt)return '<img src="'+mediaUrl('h'+id)+'" alt="">';
  // One strip per page. On slow links this leaves the court and selected
  // players free to fetch without queuing every full-resolution portrait.
- const sheet=stripAt(Math.floor(id/10)).src;
- return '<span class="thumb" style="background-image:url('+sheet+');background-position:'+(id%10*100/9)+'% 0"></span>'
+ const sheet=Math.floor(id/10);
+ stripAt(sheet);
+ return '<span class="thumb" style="background-image:var(--strip'+sheet+');background-position:'+(id%10*100/9)+'% 0"></span>'
 }
 function changeMap(id,send=false){
  if(!Number.isInteger(id)||!stages[id])return;

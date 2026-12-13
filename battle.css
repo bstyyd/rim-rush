@@ -613,3 +613,29 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
  #training{gap:.33em}
  #training button{padding-inline:.56em}
 }
+
+/* The replay lives in the player card, separate from the live match HUD. */
+#watchPlay{color:#ffda76;background:linear-gradient(114deg,#4f3853,#513638);gap:.36em}
+#watchPlay svg{width:1em;height:1em}
+#sheet:has(.bio) .buttons button{padding:0 .35em;min-width:0}
+#modal:has(#cinema){width:min(934px,93dvmax,163dvmin)}
+#sheet:has(#cinema){padding:clamp(9px,3dvmin,23px);gap:clamp(6px,2.3dvmin,14px)}
+#sheet:has(#cinema) h2{font-size:clamp(15px,4.6dvmin,24px)}
+#sheet:has(#cinema) .x{top:1.4dvmin;right:1.8dvmin;width:clamp(28px,9dvmin,41px);height:clamp(28px,9dvmin,41px);font-size:clamp(13px,4dvmin,20px)}
+#sheet:has(#cinema) .buttons{margin:0;gap:1.8dvmin}
+#sheet:has(#cinema) .buttons button{min-width:0;font-size:clamp(12px,3.8dvmin,18px);padding:0 .3em;height:clamp(28px,10.2dvmin,50px)}
+#cinema{width:100%;height:min(436px,59dvmin);border:1px solid #555670;border-radius:9px;position:relative;background:#101627;overflow:hidden;isolation:isolate;transform:none;font-size:clamp(11px,3.8dvmin,19px)}
+#demoCourt{position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
+#cinema i,#cinema b,#cinema span{position:absolute;background:#0b0c21db;font-weight:850;color:#fff;border-radius:.35em}
+#cinema i{left:.55em;bottom:.55em;width:2.2em;height:2.2em;display:grid;place-items:center;color:var(--gold);border:1px solid #ffffff54}
+#cinema i svg{width:1.15em;height:1.15em}
+#cinema i.replay{font-style:normal;width:3.8em;height:2em;font-size:.96em}
+#cinema b{bottom:.62em;padding:.25em .83em;border:1px solid #fff5}
+#cinema .demoTag{left:.7em;top:.7em;font-size:.85em;color:var(--gold);padding:.24em .66em}
+#cinema em{position:absolute;bottom:0;height:3px;left:0;width:100%;background:#61ffe4;transform-origin:0 50%}
+@media(max-height:330px),(max-width:575px){
+ #watchPlay svg{display:none}
+ #sheet:has(.bio) .buttons button{font-size:clamp(11px,3.95dvmin,13px);letter-spacing:0}
+ #sheet:has(#cinema){padding:2.6dvmin;gap:1.7dvmin}
+ #cinema{height:54dvmin}
+}

@@ -218,3 +218,35 @@ test('Four coached drills use real moves, recognize failures and return the next
   H.resetGym(s,{lesson:0,partner:0});assert.ok(!g.lesson&&!g.passes&&!g.tries&&!H.active(s,1))
  }
 });
+
+test('The CPU plays distinct first possessions with the same opponents and seeds',()=>{
+ function plays(id){
+  const tally={};
+  for(let j=0;j<24;j++){
+   const s=H.create(id,(j*17+4)%39,{seed:333+j*1421});
+   const p=s.p[0],seen=new Set();
+   for(let t=0;t<440&&s.owner===0;t++){
+    H.step(s,CPU.cpu(s,0),CPU.cpu(s,1));
+    if(p.post)seen.add('post');
+    if(p.sprinting)seen.add('run');
+    const a=p.act;
+    if(a?.kind!=='shot'||a.t>2)continue;
+    if(a.style==='turn')seen.add('fade');
+    if(a.style==='posthook')seen.add('hook');
+    if(a.style==='jelly'&&a.motion==='finish')seen.add('jelly');
+    if(Motion.value(p)!==3)continue;
+    if(a.braked)seen.add('brake');
+    if(Math.abs(p.y)>165)seen.add('corner');
+    if(t<16)seen.add('catch');
+    if(p.retreat)seen.add('step')
+   }
+   for(const key of seen)tally[key]=(tally[key]||0)+1
+  }
+  return tally
+ }
+ const james=plays(0),kobe=plays(1),klay=plays(2),ray=plays(7),curry=plays(13),shaq=plays(15);
+ assert.ok(james.run>=10&&kobe.post>=5&&kobe.fade>=2);
+ assert.ok(klay.catch>=6&&curry.brake>=8&&ray.corner>=10);
+ assert.ok(shaq.hook>=3&&plays(37).hook>=2);
+ assert.ok(plays(19).step>=8&&plays(34).jelly>=4)
+});

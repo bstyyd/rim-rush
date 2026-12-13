@@ -1,8 +1,8 @@
 // A free-running presentation clock. No impacts, overlays or replays can pause
 // the simulation or the input sampler.
 'use strict';
-const Renderer=(()=>{
- const canvas=$('#court'),c=canvas.getContext('2d',{alpha:false});
+function createRenderer(canvas,demo=false){
+ const c=canvas.getContext('2d',{alpha:false});
  const C=Court,M=Motion,P=Players,H=Hoops,A=Athletes;
  const {min,max,round,sin,cos,hypot,sign,abs,random,PI,sqrt,exp}=Math;
  const {clamp,mix,ease,bell,direction:dir}=M,TAU=2*PI;
@@ -21,7 +21,7 @@ const Renderer=(()=>{
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
   resizeAtPaint=false;
-  touch=!!stick.offsetWidth;
+  touch=!demo&&!!stick.offsetWidth;
   if(touch){
    lo=clamp((stick.offsetLeft+stick.offsetWidth+20)/w,.217,.346);
    hi=clamp((pad.offsetLeft-11)/w,.55,.719)
@@ -40,7 +40,8 @@ const Renderer=(()=>{
   W=canvas.width=width;B=canvas.height=height
  }
  const observer=new ResizeObserver(()=>{resizeAtPaint=true});
- observer.observe(canvas);observer.observe(pad);observer.observe(stick);
+ observer.observe(canvas);
+ if(!demo){observer.observe(pad);observer.observe(stick)}
  function clearFX(){
   dots=[];waves=[];paths=[];ghosts=[];badges=[];tails=[[],[]];
   net=[0,0];vibration=0;announce=null;last=-1;aim=null;venue.clear();flair.clear()
@@ -94,10 +95,10 @@ const Renderer=(()=>{
   if(a.act?.kind==='dunk')elevation=max(elevation,411-min(0,a.y*.26));
   if(b.mode==='carry')elevation=max(elevation,b.z-b.y*C.skew+20);
   if(branch)elevation=max(460,elevation);
-  const h0=branch?756:663;
+  const h0=branch?756:demo?555:663;
   const close=clamp((670-span)/350);
-  const fill=branch?.73:.726;
-  const scale=min(B/(h0-close*(branch?0:31)),W/(span+385),B*(fill-.115)/elevation);
+  const fill=branch?.73:demo?.763:.726;
+  const scale=min(B/(h0-close*(branch?0:31)),W/(span+385),B*(fill-(demo?.076:.115))/elevation);
   const desiredZoom=max(W/2840,scale);
   let targetX=(left+right)/2;
   if(!branch)targetX+=clamp((s.p[seat].x-targetX)*.19,-59,59);
@@ -392,9 +393,10 @@ const Renderer=(()=>{
     c.globalAlpha=1
    }else if(!a||['dash','guard','fake','catch'].includes(a.kind)){
     const tint=p.hot?yellow:sides[i];
-    const label=j?'我':s.mode==='gym'?'陪练':s.cpu?'CPU':i?'2P':'1P';
+    const label=j?(demo?P[p.id].name:'我'):s.mode==='gym'?'陪练':s.cpu?'CPU':i?'2P':'1P';
+    const extra=demo&&j?max(0,(label.length-2)*size*.45):0;
     c.save();c.translate(x,top-5);
-    poly([-25,-size*.68,23,-size*.68,18,size*.54,-20,size*.54],tint,ink,1.9);
+    poly([-25-extra,-size*.68,23+extra,-size*.68,18+extra,size*.54,-20-extra,size*.54],tint,ink,1.9);
     type(label,0,0,size*.86,ink,'center',0,.085);
     poly([-8,size*.56,8,size*.56,0,size*.96],tint,ink,1.5);c.restore()
    }
@@ -500,6 +502,7 @@ const Renderer=(()=>{
   overlay(s,count,done,seat);
   adaptive(ms,performance.now()-start)
  }
- return {paint,event,reset,tune,clearFX,get view(){return view},
+ return {paint,event,reset,tune,clearFX,dispose:()=>observer.disconnect(),get view(){return view},
   metrics:()=>({width:W,height:B,ratio:round(dpr*100)/100,lite,renderMs})}
-})();
+}
+const Renderer=createRenderer($('#court'));
