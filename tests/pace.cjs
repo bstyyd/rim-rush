@@ -250,3 +250,32 @@ test('The CPU plays distinct first possessions with the same opponents and seeds
  assert.ok(shaq.hook>=3&&plays(37).hook>=2);
  assert.ok(plays(19).step>=8&&plays(34).jelly>=4)
 });
+
+test('CPU shooters choose a launch spot for the footwork, on either basket',()=>{
+ function shots(id,side){
+  const plays=[];
+  for(let j=0;j<39;j++){
+   const pair=[id,(j*17+4)%39];
+   const s=H.create(...(side?pair.reverse():pair),{seed:333+j*1421,first:side}),p=s.p[side];
+   for(let t=0;t<390&&s.owner===side;t++){
+    H.step(s,CPU.cpu(s,0),CPU.cpu(s,1));
+    const a=p.act;
+    if(!a?.special||a.kind!=='shot'||!a.released)continue;
+    const r=H.rating(s,{...p,x:a.fromX,y:a.fromY},a);
+    plays.push({three:r.worth===3,d:r.d,retreat:p.retreat,form:a.style});
+    break
+   }
+  }
+  return plays
+ }
+ for(const side of [0,1]){
+  for(const id of [4,19,38]){
+   const looks=shots(id,side);
+   const placed=looks.filter(v=>v.three&&!v.retreat&&v.d<620);
+   assert.ok(placed.length>=4&&placed.length>=looks.length*.7,Players[id].title+' took an extra step back')
+  }
+  const cp=shots(30,side),nash=shots(28,side);
+  assert.ok(cp.filter(v=>v.form==='snakepull'&&!v.three&&v.d>205).length>=6);
+  assert.ok(nash.filter(v=>v.form==='runner'&&v.d<255).length>=3)
+ }
+});
