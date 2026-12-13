@@ -362,18 +362,18 @@ async function fillCache(){
 async function installOffline(){
  setInstallNote('正在检查离线包');
  try{
-  const sw=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
+  const sw=await navigator.serviceWorker.register('./sw.js?rr='+Rooms.revision,{updateViaCache:'none'})
    .catch(()=>navigator.serviceWorker.getRegistration());
   if(!sw)throw Error('No active worker');
   function check(){
-   if(sw.waiting?.state==='installed'){++packSerial;setInstallNote('新版就绪 · 点此更新',()=>location.assign('./play.html'))}
+   if(sw.waiting?.state==='installed'){++packSerial;setInstallNote('新版就绪 · 点此更新',()=>location.assign(updateLink(code)))}
    else if(sw.installing)setInstallNote(sw.active?'正在更新游戏':'正在准备离线包');
    else if(navigator.serviceWorker.controller)fillCache();
    else if(!sw.active)setInstallNote('重试下载离线包',installOffline)
   }
   const watch=()=>{sw.installing?.addEventListener('statechange',check);check()};
   sw.addEventListener('updatefound',watch);
-  navigator.serviceWorker.addEventListener('controllerchange',check);
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{check();checkedAt=0;checkRelease()});
   watch()
  }catch{setInstallNote('重试下载离线包',installOffline)}
 }

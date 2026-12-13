@@ -3,10 +3,10 @@
 // downloads must not stand between opening the link and playing the first shot.
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const http=require('node:http'),path=require('node:path'),fs=require('node:fs'),zlib=require('node:zlib');
-const mime={'.css':'text/css','.svg':'image/svg+xml','.mp3':'audio/mpeg','.webp':'image/webp','.png':'image/png','.js':'text/javascript','.html':'text/html; charset=utf-8','.webmanifest':'application/manifest+json'};
+const mime={'.json':'application/json','.css':'text/css','.svg':'image/svg+xml','.mp3':'audio/mpeg','.webp':'image/webp','.png':'image/png','.js':'text/javascript','.html':'text/html; charset=utf-8','.webmanifest':'application/manifest+json'};
 const server=http.createServer((req,res)=>{
  const f=req.url.split('?')[0].replace(/^\/rim-rush\//,'')||'index.html';
- if(!/^(?:[\w-]+\.(?:webmanifest|js|html|css)|(?:assets|vendor|src)\/[\w.-]+)$/.test(f)){res.writeHead(404);return res.end()}
+ if(!/^(?:[\w-]+\.(?:webmanifest|js|html|css|json)|(?:assets|vendor|src)\/[\w.-]+)$/.test(f)){res.writeHead(404);return res.end()}
  fs.readFile(path.join(__dirname,'..',f),(err,data)=>{
   if(err){res.writeHead(404);return res.end()}
   const ext=path.extname(f),headers={'Content-Type':mime[ext],'Cache-Control':'public,max-age=60'};

@@ -1,5 +1,7 @@
 'use strict';
-importScripts('./bundle-version.js');
+const BUILD='3.0.1-f38895b3e9d8';
+importScripts('./bundle-version.js?rr='+BUILD);
+if(BUNDLE_BUILD!==BUILD)throw Error('Waiting for matching Pages deployment');
 const root=self.registration.scope;
 const prefix='rim-rush:'+root+':';
 const store=prefix+RELEASE;
@@ -26,7 +28,9 @@ async function download(dest,i){
   const url=urls[i];
   for(let attempt=0;attempt<3;attempt++){
    let response;
-   try{response=await fetch(url,{cache:attempt?'reload':'force-cache',priority:'low'})}
+   // A stale CDN response can survive reload. Retry under this build's URL.
+   const source=attempt?url+'?rr='+BUILD+(attempt===2?'&retry='+Date.now():''):url;
+   try{response=await fetch(source,{cache:attempt?'no-store':'force-cache',priority:'low'})}
    catch(e){if(attempt===2)throw e}
    if(await verified(response,i))return dest.put(url,response);
    if(attempt===1)await new Promise(resolve=>setTimeout(resolve,850))
@@ -48,12 +52,14 @@ async function install(){
   }
   if(core(i))await download(dest,i)
  }
- // Leave connections available for the current court and song. Installing a
- // worker never replaces the active version in the middle of a match.
+ // Limit concurrency so a running match can still load its artwork.
  async function worker(){
   while(cursor<urls.length)await copy(cursor++)
  }
- await Promise.all(Array.from({length:5},worker))
+ await Promise.all(Array.from({length:5},worker));
+ // 2.x tabs may stay open indefinitely. Activate only after verification.
+ // Do not navigate clients here. A live match keeps its in-memory rules.
+ await self.skipWaiting()
 }
 self.addEventListener('install',e=>e.waitUntil(install()));
 self.addEventListener('activate',event=>{
@@ -85,9 +91,8 @@ async function batch(readOnly){
 }
 self.addEventListener('message',event=>{
  const port=event.ports[0],op=event.data;
- // Only the explicit update entry can activate a fully installed build.
- if(op==='rim:activate'&&event.source?.url?.split(/[?#]/)[0]===root+'play.html'){
-  event.waitUntil(self.skipWaiting());return
+ if(op==='rim:build'&&port&&event.source?.url?.startsWith(root)){
+  port.postMessage(BUILD);return
  }
  if(!port||!event.source?.url?.startsWith(root)||!['rim:count','rim:more'].includes(op))return;
  let job;
@@ -115,6 +120,12 @@ self.addEventListener('fetch',event=>{
  const resource=url.href===root?root+'index.html':url.href;
  if(!allowed.has(resource))return;
  event.respondWith((async()=>{
+  if(resource===root+'start.html'||resource===root+'play.html'){
+   try{
+    const live=await fetch(event.request,{cache:'no-store'});
+    if(live.ok)return live
+   }catch{}
+  }
   const cached=await caches.match(resource,{cacheName:store});
   if(!cached)return fetch(event.request);
   const range=event.request.headers.get('range');

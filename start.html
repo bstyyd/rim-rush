@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1025">
+<link rel="icon" href="assets/logo.svg">
+<title>街球对决 · 进入球场</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 100%,#25215d,transparent 72%),#090b1c;color:#fcf9ef;text-align:center;font:600 16px/1.55 system-ui,sans-serif}
+main{padding:12px;width:min(520px,98vw)}
+h1{margin:0;color:#fff;font:1000 italic clamp(28px,9vh,50px)/1.2 system-ui;text-shadow:0 4px #000}
+h1 em{color:#ffbc28}
+p{margin:12px auto}
+#notice{color:#cdd9ff;font-size:14px}
+kbd{display:inline-block;font:bold 17px/23px monospace;color:#141329;background:#fff6d9;box-shadow:0 3px #c9a772;border-radius:4px;min-width:25px;margin-right:4px}
+button,a{display:inline-block;background:#ffbc28;text-decoration:none;border:0;color:#141329;font:inherit;border-radius:5px;padding:9px 17px;cursor:pointer}
+a{background:#282744;color:#fcf9ef}
+</style>
+<main>
+ <h1>街球<em>对决</em></h1>
+ <p><kbd>L</kbd>背打　<kbd>K</kbd>转身　<kbd>J</kbd>翻身投篮</p>
+ <p id="notice" role="status">正在检查游戏版本…</p>
+ <div id="options" hidden><button type="button">重试更新</button> <a href="./">先玩当前版本</a></div>
+</main>
+<script>
+'use strict';
+// This path was never cached by 2.x. Keep its protocol independent of the game.
+const root=new URL('./',location.href);
+const target=new URL(location.protocol==='file:'?'index.html':'./',root);
+target.search=location.search;
+target.hash=location.hash;
+const notice=document.querySelector('#notice'),options=document.querySelector('#options');
+options.querySelector('a').href=target.href;
+options.querySelector('button').onclick=()=>location.reload();
+const proceed=()=>location.replace(target.href);
+function showOptions(message){
+ clearTimeout(slow);notice.textContent=message;options.hidden=false
+}
+function identify(worker){
+ if(!worker)return Promise.resolve('');
+ return new Promise(resolve=>{
+  const {port1,port2}=new MessageChannel();
+  function finish(id){clearTimeout(timer);port1.close();resolve(id)}
+  const timer=setTimeout(()=>finish(''),900); // Older workers do not answer.
+  port1.onmessage=e=>finish(e.data);
+  try{worker.postMessage('rim:build',[port2])}catch{finish('')}
+ })
+}
+function activated(worker){
+ return new Promise((resolve,reject)=>{
+  function check(){
+   if(worker.state==='activated')resolve();
+   if(worker.state==='redundant')reject(Error('Installation failed'))
+  }
+  worker.addEventListener('statechange',check);
+  check()
+ })
+}
+async function enter(){
+ if(location.protocol==='file:'||!navigator.onLine)return proceed();
+ let build;
+ try{
+  const response=await fetch('version.json?t='+Date.now(),{cache:'no-store'});
+  build=(await response.json()).build;
+  if(!response.ok||!/^\d+\.\d+\.\d+-[a-f0-9]{12}$/.test(build))throw Error('Invalid release')
+ }catch{
+  // The offline launcher still works on networks with no usable route.
+  if(!navigator.onLine||await identify(navigator.serviceWorker?.controller))return proceed();
+  throw Error('Release unavailable')
+ }
+ target.searchParams.set('rr',build);
+ const sw=navigator.serviceWorker;
+ if(!sw)return proceed();
+ const old=await sw.getRegistration(root.href).catch(()=>null);
+ if(!old||old.scope!==root.href)return proceed();
+ if(await identify(old.active)===build)return proceed();
+ notice.textContent='正在更新至 v'+build.split('-')[0]+'，完成后自动进入球场…';
+ const reg=await sw.register('./sw.js?rr='+build,{scope:'./',updateViaCache:'none'});
+ const worker=reg.installing||reg.waiting||reg.active;
+ if(worker)await activated(worker);
+ if(await identify(reg.active)!==build)throw Error('Release still propagating');
+ proceed()
+}
+const slow=setTimeout(()=>showOptions('网络较慢，正在等待新版。也可以先玩当前版本。'),12000);
+enter().catch(()=>showOptions('暂时无法校验新版。请联网重试，已下载的版本仍可用。'));
+</script>
+</html>

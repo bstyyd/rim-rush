@@ -581,9 +581,9 @@ function roomMenu(initial='',msg=''){
  const hint=Rooms.lan?'同一 Wi-Fi 下，打开同一个网址，凭房间号加入。':
   location.protocol==='file:'?'打开同一版本，联网后用 6 位房间号加入。':'选赛制开房，或用房间号加入。可扫码或分享链接。';
  $('#hint').textContent=msg||(initial?'收到房间邀请，点击「加入房间」即可进入。':hint);
- if(msg&&/版本不同|更新游戏/.test(msg)&&!Rooms.lan&&location.protocol!=='file:'){
+ if(msg&&/版本不同|更新游戏/.test(msg)&&!Rooms.lan){
   const refreshBuild=document.createElement('a');
-  refreshBuild.textContent='检查更新';refreshBuild.href=new URL('play.html',location.href).href;
+  refreshBuild.textContent='检查更新';refreshBuild.href=updateLink(initial);
   $('#hint').append(' ',refreshBuild)
  }
  field.value=initial;
@@ -634,20 +634,30 @@ function meterPing(stamp){
 function leaveRoom(msg){
  clearInterval(netTimer);probe=roundtrip=0;$('#delay').hidden=true;$('#delay').textContent='';
  conn?.close();conn=null;
+ const room=seat?code:'';
  const mine=Teams.active?Teams.exit():choices[seat];
  if(savedRules)matchRules=savedRules;
  savedRules=null;
  if(linked){choices=[mine,cpuPick];if(choices[1]===choices[0])choices[1]=choices[0]?0:1}
  linked=false;seat=editSide=0;ready=[false,false];code='';
- home();if(msg)roomMenu('',msg)
+ home();if(msg)roomMenu(room,msg)
 }
 function invitation(){
  if(location.protocol==='file:')return code;
- const url=new URL(Rooms.lan?'./':'play.html',location.href);
+ if(!Rooms.lan)return updateLink(code);
+ const url=new URL('./',location.href);
  url.search='';url.hash='room='+code;
  return url.href
 }
 async function connect(n,size=1){
+ const form=$('#roomForm');
+ if(form){
+  if(form.inert)return;
+  form.inert=true;
+  const updating=await checkRelease(form,n);
+  form.inert=false;
+  if(updating||!form.isConnected||!modal.open)return
+ }
  const localFile=location.protocol==='file:';
  code=n;seat=n?1:0;cpuPick=choices[1];
  const roomLink=invitation;
