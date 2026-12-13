@@ -9,12 +9,13 @@ let stage=0;
 const getStage=id=>stageArt[id]||(stageArt[id]=imageAt('court'+(id||''),'low'));
 const stagePreview=id=>thumbs[id]||(thumbs[id]=imageAt('c'+id));
 // Do not queue full court panoramas in front of controls and the roster.
-// Bundles and installed copies already have all the high-resolution assets.
+// An installed worker may still have a partial game pack. Use the lightweight
+// graphics until the worker confirms a complete copy.
 const coldStart=(()=>{
  if(location.protocol==='file:'||Rooms.lan||window.rimArt)return false;
  try{return !navigator.serviceWorker?.controller}catch{return true}
 })();
-let compactArt=coldStart;
+let compactArt=location.protocol!=='file:'&&!Rooms.lan&&!window.rimArt;
 function slowLink(){
  const net=navigator.connection;
  const elapsed=performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd||performance.now();

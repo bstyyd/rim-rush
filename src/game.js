@@ -84,7 +84,9 @@ function finish(){
  sound(won?'win':'lose');
  finishTimer=setTimeout(()=>{
   if(!playing||!ended)return;
-  const id=choices[win],{sprite,flip}=matchupArt(id,1);
+  // Reuse the displayed jersey without fetching an opposite view at the buzzer.
+  const id=choices[win],{sprite,flip}=matchupArt(id,win,compactArt);
+  const photo=sprite.complete&&sprite.naturalWidth?sprite:faceAt(id);
   const text=rack?state.score[0]+' / 30 分':won?'对决胜利':'对决失利';
   const end=rack?'三分挑战':state.extra?'加时决胜':state.score[win]>=Court.target?'率先达标':'终场';
   const score=rack?best+'　'+roster[id].title:linked?scoreline():stages[stage]+'　·　'+modes[difficulty][0];
@@ -97,12 +99,19 @@ function finish(){
    }).join('')+'</span></div>').join('')+'</div>':
    '<div class="survivors">'+state.p.map((p,i)=>'<span><em>'+(i===seat?'我':linked?'好友':'CPU')+'</em> '+roster[p.id].title+'　'+state.score[i]+' 分</span>').join('')+'</div>';
   const body='<div id="recap" class="'+(won?'won':'lost')+'" style="--accent:'+roster[id].color+'">'+
-   '<div class="podium"><img src="'+sprite.getAttribute('src')+'" style="transform:scaleX('+flip+')" alt="">'+
+   '<div class="podium"><img src="'+photo.getAttribute('src')+'" style="transform:scaleX('+flip+')" alt="">'+
    '<div><small>'+end+(rack?'　/　花球命中 '+st.bonus:('　/　'+state.score.join(' ∶ ')))+'</small>'+
    '<b>'+text+'</b><span>'+score+'</span></div></div>'+details+
    '<div class="figures">'+info.map(([v,n])=>'<div><b>'+v+'</b>'+n+'</div>').join('')+'</div>'+
    '<div class="buttons"><button class="primary" id="again">'+(linked?'回房再战':'再来一局')+'</button><button class="secondary" id="out">'+(linked?'退出房间':'重新选人')+'</button></div></div>';
   popup(text,body,null);
+  if(photo!==sprite){
+   const card=$('.podium img');
+   card.style.height='97%';
+   sprite.decode().then(()=>{
+    if(card.isConnected){card.src=sprite.src;card.style.height=''}
+   }).catch(()=>{})
+  }
   wire('#again',()=>{if(linked){conn.send({t:'back',session});home()}else start(rack?'rack':'duel')});
   wire('#out',()=>linked?leaveRoom():home())
  },425)
@@ -274,26 +283,71 @@ if(invite||Rooms.lan&&location.hash==='#phones'){
 function setInstallNote(label,action=null){
  offlineNote=label;offlineAction=action;updateOfflineLabel()
 }
+let packStopped=false,packSerial=0;
+try{packStopped=localStorage.getItem('rim-cache-paused')==='1'}catch{}
+function askCache(worker,what){
+ return new Promise((resolve,reject)=>{
+  const pipe=new MessageChannel();
+  const close=()=>{clearTimeout(timer);pipe.port1.close()};
+  const timer=setTimeout(()=>{close();reject(Error('cache timeout'))},what==='rim:count'?16000:218000);
+  pipe.port1.onmessage=e=>{close();resolve(e.data)};
+  try{worker.postMessage(what,[pipe.port2])}catch(e){close();reject(e)}
+ })
+}
+function pauseCache(on){
+ packStopped=on;
+ try{localStorage.setItem('rim-cache-paused',on?'1':'0')}catch{}
+ if(on){++packSerial;setInstallNote('继续下载离线包',()=>pauseCache(false))}
+ else fillCache()
+}
+async function fillCache(){
+ const worker=navigator.serviceWorker.controller;
+ if(!worker)return;
+ const key=++packSerial;
+ let op='rim:count',failures=0;
+ try{
+  while(key===packSerial){
+   const result=await askCache(worker,op);
+   if(key!==packSerial)return;
+   const {done,total,failed}=result;
+   if(!Number.isInteger(total)||!Number.isInteger(done))throw Error('cache unavailable');
+   if(done===total){
+    setInstallNote('已可离线单人游玩');upgradeArt();return
+   }
+   const status=done+' / '+total;
+   if(packStopped||!navigator.onLine){setInstallNote('继续下载 '+status,()=>pauseCache(false));return}
+   if(failed&&++failures>2)throw Error('network failure');
+   if(!failed)failures=0;
+   setInstallNote('离线包 '+status+' · 暂停',()=>pauseCache(true));
+   op='rim:more';
+   if(failed)await new Promise(resolve=>setTimeout(resolve,1500))
+  }
+ }catch{
+  if(key===packSerial)setInstallNote('继续下载离线包',()=>pauseCache(false))
+ }
+}
 async function installOffline(){
  setInstallNote('正在检查离线包');
  try{
-  const sw=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
+  const sw=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
+   .catch(()=>navigator.serviceWorker.getRegistration());
+  if(!sw)throw Error('No active worker');
   function check(){
-   if(sw.waiting?.state==='installed')setInstallNote('新版就绪，关闭所有游戏页后重开');
-   else if(sw.installing)setInstallNote(sw.active?'正在更新离线包':'正在下载离线包');
-   else if(sw.active)setInstallNote('已可离线单人游玩');
-   else setInstallNote('重试下载离线包',installOffline)
+   if(sw.waiting?.state==='installed'){++packSerial;setInstallNote('新版就绪，关闭所有游戏页后重开')}
+   else if(sw.installing)setInstallNote(sw.active?'正在更新游戏':'正在准备离线包');
+   else if(navigator.serviceWorker.controller)fillCache();
+   else if(!sw.active)setInstallNote('重试下载离线包',installOffline)
   }
   const watch=()=>{sw.installing?.addEventListener('statechange',check);check()};
   sw.addEventListener('updatefound',watch);
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{check();upgradeArt()});
+  navigator.serviceWorker.addEventListener('controllerchange',check);
   watch()
  }catch{setInstallNote('重试下载离线包',installOffline)}
 }
 window.finishOpening?.();
 addEventListener('load',()=>{
  const metered=coldStart&&slowLink();
- if(!metered||prefs.detail==='high')upgradeArt();
+ if((coldStart&&!metered)||prefs.detail==='high')upgradeArt();
  if(window.rimArt||location.protocol==='file:'||Rooms.lan||!window.isSecureContext||!('serviceWorker' in navigator))return;
  // The full pack is optional on a slow or metered first visit.
  if(metered)setInstallNote('下载离线包 · 约 21 MB',installOffline);

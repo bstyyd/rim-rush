@@ -18,6 +18,21 @@ async function verified(response,i){
  const digest=await crypto.subtle.digest('SHA-256',data);
  return btoa(String.fromCharCode(...new Uint8Array(digest)))===SUMS[i]
 }
+// Install just the shell and reuse existing media. Multi-minute downloads
+// can exceed the browser's time limit for a single install event.
+const core=i=>!FILES[i].startsWith('assets/')||
+ /^assets\/(?:c0|h[01]|picks\d|opening\d|mini\w+|icon192|logo|versus)\./.test(FILES[i]);
+async function download(dest,i){
+  const url=urls[i];
+  for(let attempt=0;attempt<3;attempt++){
+   let response;
+   try{response=await fetch(url,{cache:attempt?'reload':'force-cache',priority:'low'})}
+   catch(e){if(attempt===2)throw e}
+   if(await verified(response,i))return dest.put(url,response);
+   if(attempt===1)await new Promise(resolve=>setTimeout(resolve,850))
+  }
+  throw Error('Incomplete release: '+FILES[i])
+}
 async function install(){
  const dest=await caches.open(store);
  const previous=(await caches.keys()).filter(k=>k.startsWith(prefix)&&k!==store);
@@ -31,14 +46,7 @@ async function install(){
    const old=await prior.match(url);
    if(await verified(old,i))return dest.put(url,old)
   }
-  for(let attempt=0;attempt<3;attempt++){
-   let response;
-   try{response=await fetch(url,{cache:attempt?'reload':'force-cache',priority:'low'})}
-   catch(e){if(attempt===2)throw e}
-   if(await verified(response,i))return dest.put(url,response);
-   if(attempt===1)await new Promise(resolve=>setTimeout(resolve,850))
-  }
-  throw Error('Incomplete release: '+FILES[i])
+  if(core(i))await download(dest,i)
  }
  // Leave connections available for the current court and song. Installing a
  // worker never replaces the active version in the middle of a match.
@@ -54,6 +62,34 @@ self.addEventListener('activate',event=>{
   await Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==store).map(k=>caches.delete(k)));
   await self.clients.claim()
  })())
+});
+
+// Each message is a separate short job. Cached files are the checkpoint
+// across interruptions. Concurrent tabs share the same work.
+let work=null;
+async function batch(readOnly){
+ const dest=await caches.open(store);
+ const stored=new Set((await dest.keys()).map(r=>r.url));
+ const missing=[];
+ for(let i=0;i<urls.length;i++)if(!stored.has(urls[i]))missing.push(i);
+ let done=urls.length-missing.length,failed=false;
+ if(!readOnly&&missing.length){
+  const rank=i=>FILES[i].endsWith('.mp3')?2:FILES[i].includes('/court')?1:0;
+  missing.sort((a,b)=>rank(a)-rank(b));
+  const jobs=missing.slice(0,rank(missing[0])?2:4);
+  await Promise.all(jobs.map(async i=>{
+   try{await download(dest,i);done++}catch{failed=true}
+  }))
+ }
+ return {done,total:urls.length,failed}
+}
+self.addEventListener('message',event=>{
+ const port=event.ports[0],op=event.data;
+ if(!port||!event.source?.url?.startsWith(root)||!['rim:count','rim:more'].includes(op))return;
+ let job;
+ if(op==='rim:count')job=batch(true);
+ else job=work||(work=batch(false).finally(()=>{work=null}));
+ event.waitUntil(job.then(data=>port.postMessage(data),()=>port.postMessage({failed:true})))
 });
 
 // Some mobile audio elements check that partial MP3 reads are available.

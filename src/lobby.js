@@ -373,7 +373,7 @@ function updateOfflineLabel(){
  label.textContent=offlineNote;label.disabled=!offlineAction;label.onclick=offlineAction
 }
 function settingsMenu(){
- popup('游戏设置',settingsRow()+'<p>左侧空白处也能拉出摇杆。自动画质不改变操作和判定速度。<br>v2.1　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
+ popup('游戏设置',settingsRow()+'<p>左侧空白处也能拉出摇杆。自动画质不改变操作和判定速度。<br>v2.1.1　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
  feedbackMenu();updateOfflineLabel();wire('#doneSettings',hide)
 }
 wire('#settings',settingsMenu);

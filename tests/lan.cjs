@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {once}=require('node:events');
 const {WebSocket}=require('../tools/ws');
-const {openLan}=require('../tools/lan.cjs');
+const {openLan,monitorPeer}=require('../tools/lan.cjs');
 const create=async (endpoint,first)=>{
  const client=new WebSocket(endpoint+'/duel',{origin:endpoint.replace('ws:','http:')});
  await once(client,'open');
@@ -38,4 +38,23 @@ test('Wi-Fi relay pairs two guests, preserves order, rejects extra joins and rel
  const depart=once(a,'close');b.close();await depart;
  const [,late]=await create(endpoint,code);
  assert.match(late[1],/不存在/)
+});
+
+test('Wi-Fi tolerates delayed pongs and accepts regular game traffic as a heartbeat',()=>{
+ const {EventEmitter}=require('node:events');
+ const client=new EventEmitter();
+ let closed=0,pings=0;
+ Object.assign(client,{readyState:WebSocket.OPEN,ping(){pings++},terminate(){closed++}});
+ const pulse=monitorPeer(client);
+ pulse();pulse();
+ client.emit('message','input');
+ pulse();pulse();
+ client.emit('pong');
+ pulse();pulse();pulse();
+ assert.equal(pings,7);
+ assert.equal(closed,0);
+ pulse();
+ assert.equal(closed,1);
+ client.readyState=WebSocket.CLOSED;
+ pulse();assert.equal(closed,1)
 });

@@ -19,6 +19,19 @@ function addresses(){
   (p.family==='IPv4'||p.family===4)&&isPrivate(p.address)).map(p=>p.address);
  return [...new Set(ips)]
 }
+// Game input is also a sign of life. A single delayed pong can be caused by
+// a phone changing radio state or the relay pausing under load.
+function monitorPeer(socket){
+ let missed=0;
+ const active=()=>{missed=0};
+ socket.on('pong',active);
+ socket.on('message',active);
+ return ()=>{
+  if(socket.readyState!==WebSocket.OPEN)return;
+  if(missed>=3){socket.terminate();return}
+  missed++;socket.ping()
+ }
+}
 function openLan(ip='127.0.0.1',port=38178){
  if(ip!=='127.0.0.1'&&!addresses().includes(ip))throw new Error('仅能选择本机的局域网地址');
  const rooms=new Map(),wss=new WebSocketServer({noServer:true,maxPayload:16384,perMessageDeflate:false});
@@ -45,8 +58,7 @@ function openLan(ip='127.0.0.1',port=38178){
  });
  wss.on('connection',socket=>{
   let room;
-  socket.alive=true;
-  socket.on('pong',()=>socket.alive=true);
+  socket.pulse=monitorPeer(socket);
   const timer=setTimeout(()=>socket.terminate(),5000);
   const fail=msg=>{socket.send(JSON.stringify(['error',msg]));socket.close()};
   socket.on('message',(data,binary)=>{
@@ -82,16 +94,13 @@ function openLan(ip='127.0.0.1',port=38178){
   })
  });
  const timer=setInterval(()=>{
-  for(const ws of wss.clients){
-   if(!ws.alive){ws.terminate();continue}
-   ws.alive=false;ws.ping()
-  }
- },7000).unref();
+  for(const ws of wss.clients)ws.pulse()
+ },4000).unref();
  server.once('close',()=>{clearInterval(timer);wss.close()});
  server.stop=()=>{for(const ws of wss.clients)ws.terminate();server.close()};
  return server.listen(port,ip)
 }
-module.exports={openLan,addresses};
+module.exports={openLan,addresses,monitorPeer};
 if(require.main===module){
  const wifi=process.argv.includes('--wifi');
  const preferred=process.argv.find(arg=>arg.startsWith('--ip='))?.slice(5);

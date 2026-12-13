@@ -68,6 +68,7 @@ async function verify(){
    await sleep(150)
   }
   await both(pg=>pg.waitForSelector('#again',{timeout:23000}));
+  await both(pg=>pg.waitForFunction(()=>document.querySelector('.podium img')?.naturalWidth>0));
   const reports=await both(pg=>pg.evaluate(()=>({score:state.score,frame:state.frame,winner:state.winner,stage,stats:state.stats,series})));
   const report=reports[0];
   assert.deepEqual(report,reports[1]);
