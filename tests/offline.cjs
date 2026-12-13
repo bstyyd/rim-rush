@@ -82,6 +82,13 @@ const server=process.env.GAME_URL?null:require('./preview.cjs');
   await pg.waitForFunction(()=>Deck.info().playing&&Deck.info().active===9&&Sfx.audience);
   await pg.tap('.x');
   await pg.tap('#level');await pg.tap('[data-level="3"]');await pg.tap('#play');
+  // Both CSS and the asynchronous image loader need the same icon sheet.
+  await pg.waitForFunction(()=>!document.querySelector('#skill i svg,#heat i svg'));
+  if(bundle)assert.ok(await pg.evaluate(async()=>{
+   const icons=['skills','ultimate','heat'];
+   return (await Promise.all(icons.map(controlPicture))).every(Boolean)&&
+    icons.every(name=>getComputedStyle(document.documentElement).getPropertyValue('--art-'+name).includes(mediaUrl(name)))
+  }));
   await pg.tap('#skill');await pg.waitForFunction(()=>state.stats[0].dunks===1);
   assert.equal(await pg.evaluate(()=>navigator.onLine),false);
   assert.deepEqual(errors,[]);

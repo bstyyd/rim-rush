@@ -203,7 +203,6 @@
   let bx=44,bz=136;
   if(form==='glider'){
    bx=mix(55,-36,ease(t*1.7));bz=mix(136,251,ease(t*1.64));
-   a.far=[78,155+41*rise];
    a.back=[-65,15+42*jump,.86*jump];a.front=[44,14+54*jump,.75*jump]
   }else if(form==='windmill'){
    const angle=-.7-t*1.57*PI;
@@ -211,24 +210,36 @@
   }else if(form==='tomahawk'||form==='inferno'||form==='freight'){
    bx=mix(53,-50,ease(t*1.75));bz=mix(129,253,ease(t*1.64))
   }else if(reverse){
-   const flip=d.t>=d.turn;
-   bx=flip?-32:39;bz=137+109*ease(t*1.37)
+   // Use the actual facing when interpolating across a reverse. The ball
+   // continues on the same arc while the player's local x axis changes sign.
+   bx=p.face===d.dir?36:-36;bz=137+109*ease(t*1.37)
   }else{bx=mix(47,15,ease(t*1.6));bz=mix(117,267,ease(t*1.7))}
   const rim=local(p,d.rim,C.height+11),grip=local(p,d.rim,C.height+1);
   let pos=lerp([bx,bz],rim,k);
   if(t>.55)pos[1]+=bell((t-.55)/.45)*23;
   if(form==='lob'&&t<.74){
    // The ball briefly floats above the shoulder before being caught again.
-   const b=bell(t/.74);pos[0]+=37*b;pos[1]+=74*b;
+   const b=bell(t/.74);pos[0]+=37*b*p.face*d.dir;pos[1]+=74*b;
    a.lob=b
   }
-  a.far=two?[pos[0]+9,pos[1]-8]:[33-87*rise,143+6*rise];
-  a.near=[pos[0]-10,pos[1]-(t<.79?8:-7)-max(0,(a.lob||0)*76)];
+  // Keep the free arm in front of the silhouette. A glider reaches out
+  // while a windmill uses the lower arm to counterbalance the ball.
+  const turnSpan=reverse?ease(abs(d.t-d.turn+.5)/5):1;
+  if(two)a.far=[pos[0]+9+3*k,pos[1]-8-k];
+  else{
+   const wing=form==='glider'?[86,185]:form==='windmill'?[79,115]:
+    reverse?[75,130]:[91,145];
+   const reach=lerp([57,119],wing,ease(t/.46));
+   a.far=lerp(reach,[66,109],ease((t-.46)/.54));a.far[0]*=turnSpan
+  }
+  // Meet the rim continuously instead of switching grips in a single frame.
+  a.near=[pos[0]-(10-3*k)*turnSpan,pos[1]-8-max(0,(a.lob||0)*76)];
   a.hand=0;
   if(t<1){a.ball=pos;a.roll=t*4.7}
   else{
-   a.near=lerp([grip[0]-7,grip[1]+2],[42,116],landing);
-   a.far=two?lerp([grip[0]+12,grip[1]+1],[68,128],landing):[5,133];
+   a.near=lerp([grip[0]-7,grip[1]+2],[-42,97],landing);
+   a.near[0]+=14*bell(landing);
+   a.far=lerp(two?[grip[0]+12,grip[1]+1]:[66,109],[57,103],landing);
    a.hang=1-landing;a.follow=1-landing
   }
  }

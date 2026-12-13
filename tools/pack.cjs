@@ -7,18 +7,21 @@ if(!out.endsWith('.html')||out===path.join(root,'index.html'))throw Error('Choos
 const read=name=>fs.readFileSync(path.join(root,name),'utf8').replaceAll('\r\n','\n');
 const base64=name=>fs.readFileSync(path.join(root,name)).toString('base64');
 const inline=name=>'data:image/'+(name.endsWith('svg')?'svg+xml':'webp')+';base64,'+base64(name);
-const sheets=fs.readdirSync(path.join(root,'assets')).filter(f=>f.endsWith('.webp')&&!/^(?:mini|picks|opening)/.test(f)&&!['skills.webp','ultimate.webp','heat.webp'].includes(f));
+const sheets=fs.readdirSync(path.join(root,'assets')).filter(f=>f.endsWith('.webp')&&!/^(?:mini|picks|opening)/.test(f));
 const images=Object.fromEntries(sheets.map(f=>[path.parse(f).name,base64('assets/'+f)]));
 const songs=fs.readdirSync(path.join(root,'assets')).filter(f=>/^music\d+\.mp3$/.test(f)).sort((a,b)=>parseInt(a.slice(5))-parseInt(b.slice(5))).map(f=>base64('assets/'+f));
 const script=source=>'<script>\n'+source.replace(/<\/script/gi,'<\\/script')+'\n</script>';
 const loader=script('window.rimStands="'+base64('assets/stands.mp3')+'";window.rimSongs='+JSON.stringify(songs)+';window.rimArt=Object.fromEntries(Object.entries('+JSON.stringify(images)+').map(([k,b])=>[k,URL.createObjectURL(new Blob([Uint8Array.from(atob(b),s=>s.charCodeAt(0))],{type:"image/webp"}))]));');
+// Use the same blobs for CSS and the asynchronous button decode checks.
+const iconStyles=script('for(const k of ["skills","ultimate","heat"]){document.documentElement.style.setProperty("--art-"+k,"url("+window.rimArt[k]+")")}');
 const licenses=['peerjs','qrcode'].map(key=>read('vendor/'+key+'.LICENSE')).join('\n');
 const html=read('index.html').replace(/<link rel="(?:preload|manifest|apple-touch-icon)".*\n/g,'')
  .replace(/(src|href)="(assets\/[^"]+)"/g,(_,a,n)=>a+'="'+inline(n)+'"')
  .replace(/<link rel="stylesheet" href="(.+?)">/g,(_,n)=>'<style>\n'+read(n).replace('url(assets/c0.webp)','none')
+ .replace(/var\(--art-(skills|ultimate|heat),url\(assets\/\1\.webp\)\)/g,'var(--art-$1)')
  .replace(/url\((assets\/[^)]+)\)/g,(_,n)=>'url('+inline(n)+')')+'\n</style>')
  .replace(/<script src="(.+?)"><\/script>/g,(_,n)=>script(read(n)))
- .replace('</head>',()=>loader+script(read('vendor/peerjs.min.js'))+'\n</head>')
+ .replace('</head>',()=>loader+iconStyles+script(read('vendor/peerjs.min.js'))+'\n</head>')
  .replace('</body>',()=>'\n<!--\n'+licenses+'\n-->\n</body>');
 fs.mkdirSync(path.dirname(out),{recursive:true});
 fs.writeFileSync(out,html);

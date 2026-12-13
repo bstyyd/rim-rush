@@ -80,6 +80,43 @@ test('Hundreds of precisely timed open shots from six court zones and 39 signatu
   }
  }
 });
+test('Signature dunks on both rims keep the ball through the turn and release the rim continuously',()=>{
+ const styles=new Set();
+ for(const u of Players){
+  if(!Signatures.slams[u.off.style])continue;
+  styles.add(u.off.style);
+  for(const side of [0,1]){
+   const s=side?drill(0,2,2,u.id):drill(u.id,2);
+   let touched=false,landed=false,last=null;
+   for(let t=0;t<128;t++){
+    const buttons={heat:t===1,skill:t===6};
+    step(s,side?{}:buttons,side?buttons:{});
+    const p=s.p[side],d=p.act,pose=Motion.sample(p,s.owner===side,s.frame);
+    const hand=Motion.point(p,pose.near);
+    const delta=last?Math.hypot(hand.x-last.x,hand.z-last.z):0;
+    if(d?.kind==='dunk'){
+     if(d.reverse&&d.t===d.turn){
+      assert.ok(Math.abs(s.ball.x-last.ball)<12,u.off.style+' ball snapped at turn');
+      assert.ok(delta<18)
+     }
+     if(d.t===d.contact){
+      touched=true;
+      assert.ok(delta<11,u.off.style+' changed grip too late');
+      assert.ok(Math.hypot(hand.x-Court.rim[side],hand.z-Court.height)<11);
+      if(!['hammer','crush','two'].includes(d.form))assert.ok(pose.far[0]>50)
+     }
+     last={...hand,ball:s.ball.x}
+    }else if(last){
+     landed=true;
+     assert.ok(delta<32,u.off.style+' popped on landing');
+     break
+    }
+   }
+   assert.ok(touched&&landed&&s.stats[side].dunks===1,u.off.style+' did not finish')
+  }
+ }
+ assert.equal(styles.size,11)
+});
 test('A drive from the practice paint finishes for bigs and non-dunking guards',()=>{
  for(const u of Players){
   const s=drill(u.id,2);
