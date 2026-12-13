@@ -131,14 +131,39 @@ function explain(){
   '<div class="buttons">'+(!linked?'<button id="tryNow" class="primary">去练习场</button>':'')+'<button id="ok" class="secondary">知道了</button></div>');
  wire('#ok',hide);if(!linked)wire('#tryNow',()=>{hide();difficulty=3;landscape();start()})
 }
+function paintBackdrop(){
+ const id=stage;
+ const small=stagePreview(id),scene=$('.scene');
+ scene.style.backgroundImage='url("'+small.src+'")';
+ if(compactArt)return;
+ const art=getStage(id);
+ const reveal=()=>{if(stage===id)scene.style.backgroundImage='url("'+art.src+'")'};
+ if(art.complete&&art.naturalWidth)reveal();
+ else art.addEventListener('load',reveal,{once:true})
+}
+function upgradeArt(){
+ if(!compactArt)return;
+ compactArt=false;previewIcons(false);
+ paintBackdrop();
+ document.querySelectorAll('.star img').forEach((el,i)=>{
+  const large=matchupArt(choices[i],i).sprite;
+  if(large.src!==el.src)large.decode().then(()=>{if(el.isConnected)el.src=large.src}).catch(()=>{})
+ })
+}
+function pickArt(id){
+ if(!compactArt)return '<img src="'+mediaUrl('h'+id)+'" alt="">';
+ // One strip per page. On slow links this leaves the court and selected
+ // players free to fetch without queuing every full-resolution portrait.
+ const sheet=stripAt(Math.floor(id/10)).src;
+ return '<span class="thumb" style="background-image:url('+sheet+');background-position:'+(id%10*100/9)+'% 0"></span>'
+}
 function changeMap(id,send=false){
  if(!Number.isInteger(id)||!stages[id])return;
  stage=id;
  const file=mediaUrl('c'+stage);
  $('#mapPick img').src=file;
  $('#mapPick span').textContent=stages[stage];
- getStage(id);
- $('.scene').style.backgroundImage='url("'+getStage(id).getAttribute('src')+'")';
+ paintBackdrop();
  if(send&&linked&&!seat)conn.send({t:'map',stage})
 }
 function maps(){
@@ -182,7 +207,7 @@ function cards(){
   const mark=a?'<i>1P</i>':'';
   return '<button data-id="'+p.id+'" aria-label="'+p.title+'" aria-pressed="'+(choices[editSide]===p.id)+'" class="pick '+(a||b?'active ':'')+
     (a&&b?'mirror ':'')+(p.mask?'special':'')+'" style="--glow:'+(a?'#ff542e':'#a46aff')+'">'+
-    '<span class="crop"><img src="'+mediaUrl('h'+p.id)+'" alt=""><b>'+name+'</b></span>'+
+    '<span class="crop">'+pickArt(p.id)+'<b>'+name+'</b></span>'+
     (p.mask?'<span class="awake">觉醒</span>':'')+mark+(b?'<i class="com" style="--glow:#9750ef">'+tags[1]+'</i>':'')+'</button>'
  }).join('');
  document.querySelectorAll('.pick').forEach(el=>el.onclick=()=>{
@@ -212,7 +237,7 @@ function refresh(){
  choices.forEach(faceAt);
  const tags=linked?['1P','2P']:['1P','CPU'];
  $('#heroes').innerHTML=choices.map((id,i)=>{
-  const {sprite,flip}=matchupArt(id,i);
+  const {sprite,flip}=matchupArt(id,i,compactArt);
   return '<div class="star '+(i?'right':'')+'" style="--flip:'+flip+'"><img src="'+sprite.getAttribute('src')+'" alt=""></div>'
  }).join('');
  $('#plates').innerHTML=choices.map((id,i)=>{
@@ -335,15 +360,21 @@ function feedbackMenu(){
  });
  if(canBuzz)wire('#buzz',()=>{prefs.haptic=!prefs.haptic;remember();sync();pulse(32)});
 
- wire('#quality',()=>{prefs.detail=({auto:'economy',economy:'high',high:'auto'})[prefs.detail];Renderer.tune(prefs.detail);remember();sync()});
+ wire('#quality',()=>{prefs.detail=({auto:'economy',economy:'high',high:'auto'})[prefs.detail];Renderer.tune(prefs.detail);if(prefs.detail==='high')upgradeArt();remember();sync()});
  wire('#joystickSpeed',()=>{prefs.sensitivity=prefs.sensitivity===1?1.25:prefs.sensitivity>1?.8:1;remember();sync()});
  wire('#helpTip',()=>{prefs.assist=!prefs.assist;remember();sync()});
  sync()
 }
 let offlineNote=window.rimArt?'单文件版':Rooms.lan?'局域网版':'本地预览';
+let offlineAction=null;
+function updateOfflineLabel(){
+ const label=$('#offlineNote');
+ if(!label)return;
+ label.textContent=offlineNote;label.disabled=!offlineAction;label.onclick=offlineAction
+}
 function settingsMenu(){
- popup('游戏设置',settingsRow()+'<p>左侧空白处也能拉出摇杆。自动画质不改变操作和判定速度。<br>v2.0　·　<span id="offlineNote">'+offlineNote+'</span></p><button class="primary" id="doneSettings">完成</button>');
- feedbackMenu();wire('#doneSettings',hide)
+ popup('游戏设置',settingsRow()+'<p>左侧空白处也能拉出摇杆。自动画质不改变操作和判定速度。<br>v2.1　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
+ feedbackMenu();updateOfflineLabel();wire('#doneSettings',hide)
 }
 wire('#settings',settingsMenu);
 wire('#mine',()=>chooseSide(0));wire('#rival',()=>chooseSide(1));
@@ -396,7 +427,24 @@ function phoneWelcome(){
  drawCode($('#inviteQR'),base,'请保持启动窗口打开');
  wire('#wifiHost',()=>connect(''));wire('#wifiHere',hide)
 }
+// Keep the public signaling library off the initial path. The local relay
+// never uses it. A cancelled join must stay cancelled if loading finishes late.
+let peerLibrary=null;
+function requestPeer(){
+ if(Rooms.lan||window.Peer)return Promise.resolve(true);
+ if(!peerLibrary)peerLibrary=new Promise(resolve=>{
+  const script=document.createElement('script');
+  script.src='vendor/peerjs.min.js';script.fetchPriority='high';
+  script.onload=script.onerror=()=>{
+   if(!window.Peer){script.remove();peerLibrary=null}
+   resolve(!!window.Peer)
+  };
+  document.head.appendChild(script)
+ });
+ return peerLibrary
+}
 function roomMenu(initial='',msg=''){
+ requestPeer();
  const touch=navigator.maxTouchPoints>0;
  const numberPad=touch?'<div id="digits" aria-label="房间号键盘">'+
    ['1','2','3','4','5','6','7','8','9','清空','0','退格'].map(k=>'<button type="button">'+k+'</button>').join('')+'</div>':'';
@@ -453,7 +501,7 @@ function leaveRoom(msg){
  linked=false;seat=editSide=0;ready=[false,false];code='';
  home();if(msg)roomMenu('',msg)
 }
-function connect(n){
+async function connect(n){
  const localFile=location.protocol==='file:';
  code=n;seat=n?1:0;cpuPick=choices[1];
  const roomLink=()=>{
@@ -477,6 +525,13 @@ function connect(n){
    if($('#copy'))$('#copy').textContent=localFile?'房间号已复制':'邀请链接已复制'
   }catch{if($('#linkStatus'))$('#linkStatus').textContent='复制失败，请分享上方房间号'}
  });
+ if(!Rooms.lan&&!window.Peer){
+  const entry=$('#waiting');
+  $('#linkStatus').textContent='正在载入联机模块…';
+  const loaded=await requestPeer();
+  if(!entry.isConnected||!modal.open)return;
+  if(!loaded){leaveRoom('联机模块载入失败，请检查网络后重新建房或加入');return}
+ }
  let handle;
  try{
   handle=Rooms.open({code:n,onStatus(msg,num){

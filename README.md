@@ -109,13 +109,15 @@
 ## 本地运行和测试
 
 - `npm start` 在本机启动[静态预览](http://127.0.0.1:38177/rim-rush/)。`npm run pack` 生成可双击打开的 `dist/街球对决.html`，含美术、音乐和脚本。离线能玩单人模式，公网开房仍需网络。
-- 修改脚本、样式或资产后运行 `node tools/build-cache.cjs`，连同清单一起提交。Pages 从 `main` 根目录发布，保留 `.nojekyll`。支持 Service Worker 的 HTTPS 浏览器首次联网完成缓存后可离线重开。在选人页打开游戏设置可查看离线状态。更新会复用校验通过的文件。更新时请关闭旧标签页再进入，避免影响进行中的对局。
+- 修改脚本、样式或资产后运行 `node tools/build-cache.cjs`，连同清单一起提交。Pages 从 `main` 根目录发布，保留 `.nojekyll`。支持 Service Worker 的 HTTPS 浏览器首次联网完成缓存后可离线重开。在选人页打开游戏设置可查看离线状态。首次网络较慢或开启省流量时，可以手动点「下载离线包」。下载完成前请保留页面。更新会复用校验通过的文件。更新时请关闭旧标签页再进入，避免影响进行中的对局。
+- 首次打开先加载头像缩略图、两张开场立绘和当前场地预览，公网联机模块在进入房间菜单时加载。首次慢速连接时优先用小图显示操作键。需要更新缩略图时，在装有 sharp 的 Node 环境执行 `node tools/previews.cjs`。
 - 需要重新生成音乐时安装含 libmp3lame 的 FFmpeg，执行 `node tools/score.cjs`。运行网页本身无需音频工具。
 - 浏览器测试需安装 Chrome 并执行 `npm ci`。测试依次运行，共用预览端口。WebKit 需要另行执行 `npx playwright install webkit`。
 
 | 命令 | 核验内容 |
 | --- | --- |
 | `npm test` | 球场规则、身高比例、动作与技能、定时出手、客机预测、局域网中继、缓存版本 |
+| `npm run test:startup` | 限速首屏、缩略图与高清切换、联机模块加载途中取消 |
 | `npm run test:touch` | 横屏、旋转、安全区、多点触控、完整阵容、三分挑战与离线重载 |
 | `npm run test:show` | 配乐和本地歌单、每种热手和球场效果、减少动态效果 |
 | `npm run test:rooms` | 信令、时延与抖动、双端对局、再战、断线 |

@@ -204,11 +204,11 @@
   function backdrop(view,now,lite){
    const {x,y,w,h}=view;
    clock=now;low=lite;
-   const source=getStage(stage),scene=source.naturalWidth?source:stageArt[0];
+   const source=getStage(stage),scene=source.complete&&source.naturalWidth?source:stagePreview(stage);
    const [night,base,neon]=palette[stage];
    c.save();c.fillStyle=night;c.fillRect(x-6,y-6,w+12,h+12);
    const roof=back-8;
-   if(scene.naturalWidth){
+   if(scene.complete&&scene.naturalWidth){
     const cut=scene.naturalHeight*[.676,.624,.679,.655,.708,.645,.667,.681,.649][stage];
     const sw=scene.naturalWidth;
     const wide=max(w+40,min(2250,w*1.24)),high=max(roof-y+36,wide*.288);

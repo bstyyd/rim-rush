@@ -16,7 +16,7 @@ async function verify(){
    browsers.push(browser);
    const pg=await browser.newPage({viewport:touch?{width:844,height:390}:{width:1220,height:680},
     hasTouch:touch,isMobile:touch,serviceWorkers:'block'});
-   pages.push(pg);pg.setDefaultTimeout(31000);
+   pages.push(pg);pg.setDefaultTimeout(31000);pg.setDefaultNavigationTimeout(180000);
    pg.on('pageerror',e=>{if(!errors.length)console.error(e);errors.push(e.message)});
    pg.on('response',r=>{if(r.status()>=400&&r.url().startsWith(url))errors.push(r.url())});
    await pg.addInitScript(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false}));

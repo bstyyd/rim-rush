@@ -7,15 +7,18 @@ const server=process.env.GAME_URL?null:require('./preview.cjs');
  const errors=[];
  try{
   const pg=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true});
-  pg.on('pageerror',err=>errors.push(err.message));pg.setDefaultTimeout(30000);
+  pg.on('pageerror',err=>errors.push(err.message));pg.setDefaultTimeout(30000);pg.setDefaultNavigationTimeout(180000);
   await pg.goto(base);
   const bundle=base.startsWith('file:');
   if(!bundle){
    const heads=await pg.evaluate(()=>performance.getEntriesByType('resource').filter(e=>/\/h\d+\.webp/.test(e.name)).length);
    assert.ok(heads<=12,'Unselected roster pages loaded '+heads+' faces');
-   await pg.waitForFunction(()=>navigator.serviceWorker.controller!==null,{},{timeout:75000});
+   if(await pg.evaluate(()=>!!offlineAction)){
+    await pg.tap('#settings');await pg.tap('#offlineNote');await pg.tap('#doneSettings')
+   }
+   await pg.waitForFunction(()=>navigator.serviceWorker.controller!==null,{},{timeout:process.env.GAME_URL?1800000:75000});
    const count=await pg.evaluate(async()=>{const list=await caches.keys();return (await (await caches.open(list.find(k=>k.startsWith('rim-rush:')))).keys()).length});
-   assert.ok(count>=178);
+   assert.ok(count>=187);
    console.log(count,'cached assets')
   }
   await pg.context().setOffline(true);

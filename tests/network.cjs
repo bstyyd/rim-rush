@@ -53,13 +53,18 @@ async function run(){
     original(s,...args)
    }
   });
+  const initial=await a.evaluate(()=>({x:state.p[1].x,period:state.period}));
   await b.keyboard.down('a');
   await b.waitForFunction(()=>window.earlyStep);
+  // Wait for measured displacement at the host too. A prediction may be a
+  // few pixels ahead. A hard-coded X target could also pass on the next serve.
   await b.waitForFunction(()=>state.p[1].x<window.startX-22);
+  await a.waitForFunction(v=>state.period===v.period&&state.p[1].x<v.x-24,initial,{timeout:5200});
   await b.keyboard.up('a');
   await b.evaluate(()=>window.stopAt=link.seq+2);
   await b.waitForFunction(()=>link.ack>=window.stopAt);
-  await both(pg=>pg.waitForFunction(()=>state.p[1].pose==='idle'&&state.p[1].x<1075));
+  await both(pg=>pg.waitForFunction(v=>state.period===v.period&&state.owner===0&&
+   state.p[1].pose==='idle'&&state.p[1].x<v.x-24,initial,{timeout:5200}));
   await b.waitForFunction(()=>Math.abs(window.seenX-state.p[1].x)<.2);
   assert.equal(await a.evaluate(()=>state.p[1].x),await b.evaluate(()=>state.p[1].x));
   console.log('Local movement was visible before the authoritative update and converged after release.');
@@ -95,8 +100,8 @@ async function run(){
   console.log('Passed rapid repick, 180 ms simulated RTT, guest shot, and return to lobby.');
   assert.deepEqual(errors,[])
  }catch(e){
-   for(const pg of pages)console.log(await pg.evaluate(()=>[linked,ready,session,offer,choices,playing,state?.frame,roundtrip]).catch(()=>null));
+   for(const pg of pages)console.log(await pg.evaluate(()=>[linked,ready,session,offer,choices,playing,state?.frame,roundtrip,state?.period,state?.score,state?.owner]).catch(()=>null));
    throw e
  }finally{server.stop();await browser.close()}
 }
-run().catch(e=>{console.error(e.message);server.stop();process.exitCode=1})
+run().catch(e=>{console.error(e);server.stop();process.exitCode=1})

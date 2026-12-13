@@ -2,20 +2,55 @@
 const $ = s => document.querySelector(s);
 const roster=Players;
 const mediaUrl=name=>window.rimArt?.[name]||'assets/'+name+'.webp';
-const imageAt = name => {const i=new Image();i.src=mediaUrl(name);return i};
+const imageAt=(name,priority='auto')=>{const i=new Image();i.fetchPriority=priority;i.src=mediaUrl(name);return i};
 const stages=['天台夜场','海滨落日','冠军主场','霓虹雨巷','高架街区','雪山极光','山城灯火','月下樱桥','地球轨道'];
-const stageArt=[imageAt('court')];
+const stageArt=[],thumbs=[];
 let stage=0;
-const getStage=i=>stageArt[i]||(stageArt[i]=imageAt('court'+i));
-// The first lobby page needs only ten faces. Share the decoded head with
-// the on-court rig, preview and comparison view when a player is selected.
-const faces=[],portraits=[];
-const faceAt=id=>faces[id]||(faces[id]=imageAt('h'+id));
+const getStage=id=>stageArt[id]||(stageArt[id]=imageAt('court'+(id||''),'low'));
+const stagePreview=id=>thumbs[id]||(thumbs[id]=imageAt('c'+id));
+// Do not queue full court panoramas in front of controls and the roster.
+// Bundles and installed copies already have all the high-resolution assets.
+const coldStart=(()=>{
+ if(location.protocol==='file:'||Rooms.lan||window.rimArt)return false;
+ try{return !navigator.serviceWorker?.controller}catch{return true}
+})();
+let compactArt=coldStart;
+function slowLink(){
+ const net=navigator.connection;
+ const elapsed=performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd||performance.now();
+ return !!(net?.saveData||net?.effectiveType?.includes('2g')||net?.downlink&&net.downlink<.85||elapsed>5700)
+}
+function previewIcons(on){
+ const root=document.documentElement;
+ for(const name of ['skills','ultimate','heat']){
+  if(on)root.style.setProperty('--art-'+name,'url("'+mediaUrl('mini'+name)+'")');
+  else root.style.removeProperty('--art-'+name)
+ }
+}
+const faces=[],portraits=[],openers=[],alternates=[],sheets=[];
+const stripAt=id=>sheets[id]||(sheets[id]=imageAt('picks'+id,'high'));
+function faceAt(id){
+ if(!faces[id]){
+  const img=faces[id]=imageAt('h'+id,'high');
+  if(compactArt)img.strip=stripAt(Math.floor(id/10))
+ }
+ return faces[id]
+}
+const iconSheets=new Map();
+function controlPicture(name){
+ const asset=compactArt?'mini'+name:name;
+ if(!iconSheets.has(asset)){
+  const im=imageAt(asset,'high');
+  iconSheets.set(asset,im.decode().then(()=>true,()=>false))
+ }
+ return iconSheets.get(asset)
+}
 // The two sides use separately lettered jerseys. Only the unmarked purple practice shirt is reversible.
-const alternates=[];
-function matchupArt(id,side){
+function matchupArt(id,side,early=false){
  const reverse=roster[id].left!==!!side;
- const sprite=reverse&&id!==4?(alternates[id]||(alternates[id]=imageAt('q'+id))):(portraits[id]||(portraits[id]=imageAt('p'+id)));
+ const sprite=reverse&&id!==4?(alternates[id]||(alternates[id]=imageAt('q'+id))):
+  early&&id<2?(openers[id]||(openers[id]=imageAt('opening'+id,'high'))):
+  (portraits[id]||(portraits[id]=imageAt('p'+id)));
  return {sprite,flip:reverse&&id===4?-1:1}
 }
 function heatPosition(id){

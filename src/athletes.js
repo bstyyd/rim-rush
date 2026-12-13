@@ -344,6 +344,33 @@
     return {u,body,trunk,relaxed:a.relaxed,flip,h,head,near,far,back:[...xy(a.back),a.back[2]],front:[...xy(a.front),a.front[2]],
      x:a.hip[0],y:-a.hip[1],l:xy(a.near),r:xy(a.far),ball:a.ball?xy(a.ball):null}
   }
+  // During a cold download, use the same player's roster thumbnail.
+  // Draw an interim profile if even the thumbnail has not arrived yet.
+  function drawFace(c,u,id,h,image){
+    if(image?.complete&&image.naturalWidth){
+      const w=h*image.naturalWidth/image.naturalHeight;
+      c.drawImage(image,-w*.374,-h+3,w,h);
+      return
+    }
+    const strip=image?.strip;
+    if(strip?.complete&&strip.naturalWidth){
+      const cell=strip.naturalHeight;
+      c.drawImage(strip,cell*(id%10),0,cell,cell,-h*.396,-h+3,h,h);
+      return
+    }
+    c.scale(h/34,h/34);
+    shape(c,'M-5 -7 Q-14 -16 -8 -25 C-4 -34 12 -34 15 -24 L16 -18 L19 -13 L16 -12 L15 -4 Q14 5 6 2Z',u.skin,ink,1.7);
+    shape(c,'M-5 -22 Q5 -33 13 -24 L15 -17 L11 -19 L4 -15 L8 -7 L2 -8 L0 -17Z',u.shine);
+    if(![1,7,9,12,15].includes(u.id))
+      shape(c,'M-7 -10 Q-15 -26 -4 -30 Q11 -35 15 -25 Q6 -24 0 -18 L-2 -12Z',ink);
+    if([0,5,6,8,16].includes(u.id))
+      shape(c,'M-10 -21 Q1 -28 14 -27 L15 -23 L-9 -17Z',u.id===0?ink:white);
+    if([0,4,6,19,31,34,35].includes(u.id))
+      shape(c,'M-6 -12 Q3 0 14 -5 Q15 5 6 3 L-5 -4Z',ink);
+    if(id===10||id===11)shape(c,'M0 -18 L14 -22 L19 -13 L15 -9 L3 -12Z',id===10?ink:'#fff6d457',ink,.7);
+    shape(c,'M7 -15 L15 -16 L13 -13 L9 -13Z',white,ink,.9);
+    shape(c,'M12 -16 L15 -16 L14 -13 L12 -13Z M11 -7 L16 -8 L16 -6Z',ink)
+  }
   function draw(c,p,frame,headImage,carry=false,custom=null){
     const a=custom||Motion.sample(p,carry,frame);
     const v=physical(p,a),{u,flip,body,near,far,h,head,l,r,ball:held}=v;
@@ -368,12 +395,9 @@
     c.restore();
     const raised=l[1]<-178||a.follow||a.hang;
     if(raised)arm(c,u,awake,near,l,true);
-    if(headImage&&headImage.width){
-      const w=h*headImage.width/headImage.height;
-      c.save();c.translate(...head);c.rotate(a.tilt+.36*a.lean);
-      c.drawImage(headImage,-w*.374,-h+3,w,h);
-      c.restore()
-    }
+    c.save();c.translate(...head);c.rotate(a.tilt+.36*a.lean);
+    drawFace(c,u,p.id,h,headImage);
+    c.restore();
     if(!raised)arm(c,u,awake,near,l,true);
     if(held){
       const squash=clamp((18/u.height+held[1])*.031);

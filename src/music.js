@@ -11,7 +11,7 @@ const Deck=(()=>{
  ].map(([title,style,bpm],id)=>({title,style,bpm,id}));
  let ctx,output,duck,channel,player,insert,personal=[],pos=0,url='',localError='';
  let on=false,active=-1,version=0,loop,buffer,cache=-1,start=0,offset=0;
- let volume=-1,error=false,loading=false,request,basic=false;
+ let volume=-1,error=false,loading=false,request,basic=false,requested=0;
  function mediaOnly(){basic=!ctx}
  function connect(context,bus){
   if(ctx)return;
@@ -46,7 +46,7 @@ const Deck=(()=>{
   loop.start(now,offset);mark()
  }
  async function load(id,stamp){
-  loading=true;mark();
+  loading=true;requested=ctx.currentTime;mark();
   request=new AbortController();
   try{
    const embedded=window.rimSongs?.[id];
@@ -145,7 +145,8 @@ const Deck=(()=>{
    if(basic||id===-2){localError='';playLocal()}else startLoop(id);
    mark()
   }
-  return error
+  // Keep the arena audible during a long first download.
+  return error||(!basic&&active>=0&&loading&&ctx.currentTime-requested>.42)
  }
  function accent(amount){
   if(!ctx||!on)return;

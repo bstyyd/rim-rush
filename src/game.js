@@ -14,6 +14,7 @@ const controls=Controls.install({
  sensitivity:()=>prefs.sensitivity
 });
 function start(mode){
+ if(prefs.detail==='high')upgradeArt();
  hide();controls.reset();clearTimeout(finishTimer);
  playing=true;paused=ended=false;previous=errors=null;clockAlert=0;
  lobby.hidden=true;game.hidden=false;document.body.classList.add('in-game');
@@ -263,30 +264,38 @@ function loop(){
  Renderer.paint(s,elapsed,seat,countdown,ended,age);
  HUD.update(state,age,link?now-link.at:0)
 }
+if(compactArt)previewIcons(true);
 changeMap(stage);refresh();requestAnimationFrame(loop);
 const invite=location.hash.match(/^#room=(\d{6})$/);
 if(invite||Rooms.lan&&location.hash==='#phones'){
  try{history.replaceState(null,'',location.href.split('#')[0])}catch{}
  if(invite)roomMenu(invite[1]);else phoneWelcome()
 }
-function setInstallNote(label){
- offlineNote=label;
- if($('#offlineNote'))$('#offlineNote').textContent=label
+function setInstallNote(label,action=null){
+ offlineNote=label;offlineAction=action;updateOfflineLabel()
 }
-if(location.protocol!=='file:'&&!Rooms.lan&&window.isSecureContext&&'serviceWorker' in navigator){
- addEventListener('load',async()=>{
-  try{
-   const sw=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
-   function check(){
-    if(sw.waiting?.state==='installed')setInstallNote('新版就绪，关闭所有游戏页后重开');
-    else if(sw.installing)setInstallNote(sw.active?'正在更新离线包':'正在下载离线包');
-    else if(sw.active)setInstallNote('已可离线单人游玩');
-    else setInstallNote('离线包未完成，联网刷新重试')
-   }
-   const watch=()=>{sw.installing?.addEventListener('statechange',check);check()};
-   sw.addEventListener('updatefound',watch);
-   navigator.serviceWorker.addEventListener('controllerchange',check);
-   watch()
-  }catch{setInstallNote('当前浏览器无法缓存离线包')}
- },{once:true})
+async function installOffline(){
+ setInstallNote('正在检查离线包');
+ try{
+  const sw=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
+  function check(){
+   if(sw.waiting?.state==='installed')setInstallNote('新版就绪，关闭所有游戏页后重开');
+   else if(sw.installing)setInstallNote(sw.active?'正在更新离线包':'正在下载离线包');
+   else if(sw.active)setInstallNote('已可离线单人游玩');
+   else setInstallNote('重试下载离线包',installOffline)
+  }
+  const watch=()=>{sw.installing?.addEventListener('statechange',check);check()};
+  sw.addEventListener('updatefound',watch);
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{check();upgradeArt()});
+  watch()
+ }catch{setInstallNote('重试下载离线包',installOffline)}
 }
+window.finishOpening?.();
+addEventListener('load',()=>{
+ const metered=coldStart&&slowLink();
+ if(!metered||prefs.detail==='high')upgradeArt();
+ if(window.rimArt||location.protocol==='file:'||Rooms.lan||!window.isSecureContext||!('serviceWorker' in navigator))return;
+ // The full pack is optional on a slow or metered first visit.
+ if(metered)setInstallNote('下载离线包 · 约 21 MB',installOffline);
+ else installOffline()
+},{once:true});

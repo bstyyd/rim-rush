@@ -24,7 +24,14 @@ const HUD=(()=>{
    actions[i].graphic=graphic;
    const svg=typeof graphic==='string';
    flag(pic,'iconOnly',svg);
-   pic.innerHTML=svg?icon(graphic):'';
+   // Keep a legible vector icon until the corresponding art really decodes.
+   pic.innerHTML=icon(svg?graphic:['shoot','evade','drive','dunk','bolt'][i]);
+   if(!svg){
+    const fallback=pic.firstChild;
+    controlPicture(i===4?graphic>=12?'heat':'ultimate':'skills').then(ok=>{
+     if(ok&&fallback.parentNode===pic)fallback.remove()
+    })
+   }
    if(i===4)flag(pic,'extra',graphic>=12);
    if(!svg)prop(pic,'--pos',i===4?heatPosition(graphic):100*(graphic%cols)/(cols-1)+'% '+floor(graphic/cols)*50+'%')
   }
