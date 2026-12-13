@@ -1,7 +1,7 @@
 {
   "name": "rim-rush",
-  "version": "1.0.0",
-  "description": "街球激斗｜横屏篮球格斗网页游戏",
+  "version": "2.0.0",
+  "description": "街球对决｜横屏一对一篮球、五点三分挑战和好友开房",
   "private": true,
   "engines": {
     "node": ">=18"
@@ -9,9 +9,10 @@
   "scripts": {
     "start": "node tests/preview.cjs",
     "lan": "node tools/lan.cjs --wifi",
-    "test": "node --test tests/combat.cjs tests/lan.cjs && node tools/build-cache.cjs --check",
-    "test:touch": "node tests/mobile.cjs && node tests/insets.cjs && node tests/roster.cjs && node tests/drills.cjs && node tests/offline.cjs",
-    "test:rooms": "node tests/rooms.cjs && node tests/network.cjs && node tests/duel.cjs --lan",
+    "test": "node --test tests/hoops.cjs tests/sync.cjs tests/lan.cjs && node tools/build-cache.cjs --check",
+    "test:touch": "node tests/mobile.cjs && node tests/insets.cjs && node tests/roster.cjs && node tests/practice.cjs && node tests/offline.cjs",
+    "test:show": "node tests/music.cjs && node tests/music.cjs --basic && node tests/effects.cjs",
+    "test:rooms": "node tests/rooms.cjs && node tests/network.cjs && node tests/duel.cjs --lan && node tests/duel.cjs --lan --touch-host",
     "pack": "node tools/build-cache.cjs && node tools/pack.cjs"
   },
   "devDependencies": {

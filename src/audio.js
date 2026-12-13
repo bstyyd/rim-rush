@@ -1,17 +1,17 @@
-// Short synthesized court sounds. No network requests or context until the first gesture.
+// Synthesized court sounds and a small CC0 audience / sneaker atlas.
 (() => {
   'use strict';
-  let ctx, mix, master, noise, muted = false;
+  let ctx, mix, master, noise, effects, fxLevel=1, muted=false;
   const last = new Map(), live = new Set();
-  const interval = { hit: .054, bounce: .13, tap: .045, select: .06, land: .12 };
+  const interval = { block: .054, bounce: .13, tap: .045, select: .06, land: .12 };
 
   function unlock() {
     if (muted) return;
     const Context = window.AudioContext || window.webkitAudioContext;
-    if (!Context) return;
+    if (!Context) {Deck.mediaOnly();return}
     if (!ctx) {
       try { ctx = new Context({latencyHint: 'interactive'}); }
-      catch { return; }
+      catch { Deck.mediaOnly();return; }
       mix = ctx.createDynamicsCompressor();
       mix.threshold.value = -12;
       mix.knee.value = 8;
@@ -20,6 +20,9 @@
       mix.release.value = .09;
       master = ctx.createGain();
       master.gain.value = .63;
+      effects=ctx.createGain();effects.gain.value=fxLevel;effects.connect(mix);
+      Deck.connect(ctx,mix);
+      loadingHall=loadHall();
       bed=ctx.createGain();bed.gain.value=0;bed.connect(mix);
       mix.connect(master);
       master.connect(ctx.destination);
@@ -33,13 +36,14 @@
   function mute(value) {
     muted = !!value;
     if (!ctx) {
-      if (!muted) unlock();
+      if (!muted) unlock();else Deck.set(false);
       return;
     }
     const now = ctx.currentTime;
     master.gain.cancelScheduledValues(now);
     master.gain.setTargetAtTime(muted ? 0 : .63, now, .006);
     if (muted) {
+      Deck.set(false);
       for (const voice of live) voice.stop(now + .03);
       live.clear(); last.clear();
     } else unlock();
@@ -65,7 +69,7 @@
     amp.gain.linearRampToValueAtTime(level, at + attack);
     amp.gain.exponentialRampToValueAtTime(.0001, at + duration);
     amp.gain.linearRampToValueAtTime(0, at + duration + .003);
-    tone.connect(amp); amp.connect(rhythm?bed:mix);
+    tone.connect(amp); amp.connect(rhythm?bed:effects);
     live.add(source);
     source.onended = () => {
       live.delete(source);
@@ -86,12 +90,77 @@
     voice(at + .049, .15, 137, 91, power * .18);
   }
 
-  function play(type) {
+  // Fixed offsets in a short stereo atlas. The original recordings and
+  // processing notes are credited in README. Never wait for a sample to play.
+  let hall,loadingHall,cheers=0,steps=0,lastCrowd=-5;
+  async function loadHall(){
+    try {
+      let bytes;
+      if(window.rimStands)bytes=Uint8Array.from(atob(window.rimStands),ch=>ch.charCodeAt(0)).buffer;
+      else{
+        if(location.protocol==='file:')return;
+        const response=await fetch('assets/stands.mp3');
+        if(!response.ok)return;
+        bytes=await response.arrayBuffer()
+      }
+      const sound=await ctx.decodeAudioData(bytes);
+      if(sound.duration>=12.30)hall=sound
+    }catch{ /* use the synthesized audience */ }
+  }
+  function sample(at,offset,span,volume,rate,rise,fade){
+    if(!hall||live.size>=35)return false;
+    const node=ctx.createBufferSource(),amp=ctx.createGain();
+    node.buffer=hall;
+    node.playbackRate.value=rate;
+    const end=at+span/rate;
+    amp.gain.setValueAtTime(0,at);
+    amp.gain.linearRampToValueAtTime(volume,at+rise);
+    amp.gain.linearRampToValueAtTime(volume*.89,Math.max(at+rise,end-fade));
+    amp.gain.linearRampToValueAtTime(0,end);
+    node.connect(amp);amp.connect(effects);
+    node.onended=()=>{live.delete(node);node.disconnect();amp.disconnect()};
+    live.add(node);
+    node.start(at,offset);node.stop(end);
+    return true
+  }
+  function cheer(t,power){
+    if(live.size>27||t-lastCrowd<.52)return;
+    lastCrowd=t;
+    // A big dunk gets the full roar. A shorter collective gasp follows
+    // blocks, and catch-and-shoot threes get the whistling upper deck.
+    const n=++cheers;
+    const big=power>.5,mid=power>.36;
+    const length=big?2.24:mid?1.65:power>=.34?1.28:1;
+    const offset=big?.13+(n%3)*.89:mid?4.54+.36*(n%3):7.32+.084*(n%4);
+    if(sample(t,offset,length,power*(big?.70:mid?.69:.62),.94+Math.random()*.095,.105,length*.67))return;
+    // A wide roar, then individual distant claps and a falling shout.
+    const tint=.92+.16*Math.random();
+    voice(t,.83,680,1280,power*.47,'noise',.093,.76);
+    voice(t+.027,1.39,1480*tint,638,power*.4,'noise',.124,1.47);
+    voice(t+.15,.96,474*tint,344,power*.42,'noise',.135,3.2);
+    voice(t+.06,1.34,2820,1380,power*.26,'noise',.19);
+    if(power>.41){
+      for(const delta of [.133,.253,.416,.524]){
+        voice(t+delta,.104,1900+Math.random()*1380,1710,power*.21,'noise',.006)
+      }
+    }
+  }
+  function levels(value){
+    if(fxLevel===value)return;
+    fxLevel=value;
+    if(effects)effects.gain.setTargetAtTime(value,ctx.currentTime,.014)
+  }
+
+  function play(type,three=false) {
     if (!ctx || muted || ctx.state === 'closed') return;
     const t = ctx.currentTime;
     if (t - (last.get(type) ?? -1) < (interval[type] ?? .08)) return;
     if (live.size > 20 && (type === 'tap' || type === 'bounce')) return;
     last.set(type, t);
+    if(['win','lose','land','block','basket','swish','ult','green'].includes(type))Deck.accent(type==='green'?.69:.39);
+    if(type==='land'||type==='win')cheer(t+.055,.57);
+    else if(type==='block')cheer(t+.04,.36);
+    else if((type==='swish'||type==='basket')&&t-(last.get('land')??-1)>.48)cheer(t+.08,three?.46:type==='swish'?.34:.25);
     switch (type) {
       case 'tap':
         voice(t, .085, 750, 455, .16, 'triangle');
@@ -114,21 +183,45 @@
         voice(t, .145, 240, 1750, .21, 'noise', .027);
         voice(t, .118, 174, 72, .143, 'triangle', .018);
         break;
-      case 'heavy':
-        voice(t, .33, 124, 43, .53);
-        voice(t, .14, 400, 137, .43, 'triangle');
-        voice(t + .018, .31, 600, 93, .37, 'noise');
+      case 'block':
+        dribble(t,.27);
+        voice(t,.092,3100,320,.57,'noise',.001);
+        voice(t,.121,318,98,.26,'triangle',.001);
+        voice(t+.014,.23,108,57,.32);
         break;
-      case 'hit':
-        voice(t, .085, 3200, 430, .75, 'noise', .001);
-        voice(t, .14, 268 + 40 * Math.random(), 69, .5, 'triangle', .001);
-        voice(t + .012, .19, 103, 54, .43);
+      case 'catch':
+        voice(t,.09,1500,316,.33,'noise',.002);
+        voice(t,.114,211,119,.22,'triangle',.003);
         break;
-      case 'clash':
-        dribble(t,.32);
-        voice(t,.17,4100,370,.46,'noise',.003);
-        voice(t,.25,1280,470,.19,'triangle',.008);
-        voice(t+.044,.18,840,159,.12);
+      case 'bank':
+        dribble(t,.23);
+        voice(t,.26,375,322,.22,'triangle',.005);
+        voice(t+.017,.2,775,773,.11);
+        break;
+      case 'rim':
+        // Transient rubber and the rim's two short metallic partials.
+        dribble(t,.20);
+        voice(t,.11,2640,1150,.36,'noise',.001);
+        [486,970,1527].forEach((f,i)=>voice(t+.012,.22+i*.02,f,f*.97,.19/(1+i),'triangle'));
+        break;
+      case 'green':
+        voice(t,.21,710,3010,.23,'noise',.04);
+        voice(t,.16,988,990,.18,'sine',.01);
+        voice(t+.062,.31,1482,1480,.14,'sine',.011);
+        break;
+      case 'basket':
+      case 'swish': {
+        // The net stretches and snaps back in three bands.
+        const g=type==='swish'?.59:.32;
+        voice(t,.084,8100,3520,g,'noise',.019,1.12);
+        voice(t+.052,.226,4520,820,g*.94,'noise',.027,.61);
+        voice(t+.095,.158,1790,4870,g*.48,'noise',.058);
+        voice(t+.105,.104,265,143,g*.32,'triangle',.021);
+        break;
+      }
+      case 'whistle':
+        voice(t,.29,1690,1840,.084,'triangle',.03);
+        voice(t,.23,1720,1880,.064,'triangle',.014);
         break;
       case 'shot':
         voice(t, .22, 530, 3200, .4, 'noise', .043);
@@ -141,6 +234,7 @@
         voice(t, .29, dash ? 3400 : 300, dash ? 290 : 2600, .51, 'noise', .052);
         voice(t, .16, 172, 76, .34);
         // Sole squeak on the pivot.
+        if(sample(t+.009,11+.45*((steps++)%3),.417,dash?.33:.25,.91+Math.random()*.18,.007,.163))break;
         const pitch = dash ? 1160 : 760;
         voice(t + .022, .09, pitch, pitch * 1.4, .099, 'triangle', .013);
         voice(t + .073, .095, pitch * 1.4, pitch * .72, .064);
@@ -179,11 +273,13 @@
     }
   }
 
-  // Original half-time court groove. Schedule slightly ahead on the audio
+  // Fallback for browsers without MP3 decoding. Schedule ahead on the audio
   // clock so note timing stays steady if rendering drops a frame.
   let beatTime=0, beatStep=0, bed, rhythm=false;
-  function backing(enabled,urgent=false) {
-    if (!ctx || !bed) return;
+  function backing(enabled,urgent=false,id=0,gain=.4) {
+    if (!ctx || !bed){Deck.set(enabled&&!muted,id,gain);return}
+    const usable=enabled&&!muted&&ctx.state==='running';
+    enabled=Deck.set(usable,id,gain)&&usable;
     const now=ctx.currentTime;
     if (!enabled || muted || ctx.state!=='running') {
       if(beatTime){bed.gain.setTargetAtTime(0,now,.03);beatTime=0}
@@ -191,7 +287,7 @@
     }
     if(!beatTime || now-beatTime>.3) {
       beatTime=now+.015;beatStep=0;
-      bed.gain.setTargetAtTime(.29,now,.07)
+      bed.gain.setTargetAtTime(gain*.73,now,.07)
     }
     const notes=[55,65.406,48.999,43.654], measures=[0,1,2,3,0,1,3,2];
     while(beatTime<now+.14){
@@ -224,5 +320,5 @@
       beatTime+=15/(urgent?110:96);beatStep++
     }
   }
-  window.Sfx = {unlock, play, mute, backing};
+  window.Sfx = {unlock, play, mute, backing, levels, get loaded(){return loadingHall},get audience(){return !!hall}};
 })();

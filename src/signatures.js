@@ -1,0 +1,141 @@
+// Individual footwork, release and defensive animations share court-space targets.
+(() => {
+ 'use strict';
+ const {abs,min,max,sign,sin,PI}=Math,{clamp,ease,bell,distance:dist}=Motion,C=Court;
+ // Delay to plant, time to green center, forward displacement, lateral displacement,
+ // lift, release type, arc adjustment. A step back can move a shot behind the line.
+ const jumps={
+  fade:[8,32,-118,0,63,'fade',2],phantom:[11,29,-161,53,74,'fade',4],
+  turn:[15,32,-49,0,54,'turn',7],quick:[0,23,17,0,34,'snap',-3],
+  corner:[13,26,-70,0,43,'slide',0],side:[12,30,-99,108,55,'slide',2],
+  hesitate:[18,32,-105,0,47,'fake',3],euro:[19,25,211,0,57,'runner',11],
+  air:[10,31,-128,33,90,'fade',4],deep:[7,22,-52,15,33,'snap',8],
+  skyhook:[12,28,118,0,36,'hook',10],answer:[20,24,44,99,62,'cross',4],
+  pull:[0,24,6,0,74,'pull',0],reap:[10,26,19,94,56,'high',3],
+  harden:[18,29,-173,46,47,'double',5],babyhook:[14,25,169,0,52,'hook',8],
+  bird:[6,31,-8,17,48,'high',11],dream:[23,25,140,0,64,'pivot',8],
+  glass:[11,30,7,63,45,'bank',5],dirk:[10,32,-88,13,64,'knee',7],
+  runner:[8,24,160,0,53,'runner',9],snakepull:[15,24,100,70,46,'cross',1],
+  rose:[13,27,268,0,80,'finish',5],lin:[11,26,213,0,65,'finish',5],
+  jelly:[17,26,199,0,66,'finish',6],clutch:[13,28,-51,94,60,'fade',6],
+  sombor:[12,34,-95,77,43,'sombor',15],luka:[20,32,-137,81,45,'double',6]
+ };
+ const slams={
+  // [finishing radius, drive distance, primary animation, lateral feint]
+  freight:[270,310,'freight',0],inferno:[345,359,'inferno',19],
+  lob:[411,310,'lob',47],hammer:[377,313,'hammer',21],crush:[310,332,'crush',41],
+  wingdunk:[275,339,'glider',108],worm:[304,312,'two',29],orbit:[362,345,'windmill',66],
+  flashdrive:[271,347,'reverse',123],thunder:[330,361,'tomahawk',21],greek:[352,389,'glider',111]
+ };
+ const defense={
+  // Mechanics are shared only where the reads are alike. Parameters tune reach,
+  // vertical hang time, recovery or the optimal height of the steal.
+  block:{
+   chase:[72,'chase'],shadow:[115,'shadow'],close:[92,'close'],wall:[0,'wall'],
+   snatch:[18,'snatch'],swat:[11,'swat'],greatwall:[-43,'wall'],anchor:[8,'swat'],
+   lift:[55,'swat'],stretch:[94,'close'],mirror:[29,'snatch'],vertical:[-18,'wall'],
+   screen:[77,'close'],skywall:[41,'jump'],flashblock:[102,'chase'],leap:[71,'jump'],
+   spring:[48,'swat'],erasure:[138,'shadow']
+  },
+  cut:{
+   strip:[80,20,198],intercept:[100,21,159],pick:[74,18,151],deny:[85,22,161],flash:[109,16,182],
+   pounce:[113,19,198],dig:[87,19,135],quickpick:[84,14,149],hookcut:[51,22,166],
+   read:[122,21,170],ambush:[91,19,190],trap:[114,20,163],poke:[86,15,146],
+   clamp:[83,16,152],gamble:[109,20,158],tip:[94,16,148],claw:[119,21,189],swipe:[73,20,195]
+  },
+  box:{body:193,box:269,boxread:234}
+ };
+ const blockStyle=d=>defense.block[d?.form]?.[1]||d?.form;
+ function shooting(p,style,v,shift){
+  let [delay,tempo,reach,lane,rise,form,loft]=jumps[style];
+  const i=p.side,gap=abs(C.rim[i]-p.x),r=dist(p,C.rim[i],0,1.46);
+  lane*=shift;
+  if(style==='corner'){
+   lane=clamp(shift*222-p.y,-214,214);
+   if(abs(p.y+lane)<C.corner)lane=shift*218-p.y
+  }
+  if(form==='finish'&&r>413){
+   form=style==='jelly'?'cross':style==='lin'?'pull':'runner';
+   if(form!=='runner'){lane=style==='jelly'?shift*78:0;reach=style==='lin'?3:-47;rise=53}
+  }
+  if(['finish','runner','hook','pivot'].includes(form)){
+   const stop=form==='hook'||form==='pivot'?120:style==='lin'?117:form==='runner'?94:52;
+   reach=clamp(gap-stop,-53,reach);
+   lane=clamp(-p.y,-181,181);
+   if(form==='hook'||form==='pivot')lane+=shift*23
+  }
+  if(form==='bank'){
+   lane=clamp(shift*108-p.y,-96,96);
+   reach=clamp(gap-228,-75,78)
+  }
+  if(form==='cross'&&v===3&&style!=='jelly')reach*=1.16;
+  if(p.hot){
+   if([1,11,12,18,26].includes(p.id))rise+=13;
+   if([1,4,11,12,19,38].includes(p.id))reach*=1.18;
+   if(p.id===30)tempo-=3
+  }
+  return {delay,tempo,reach,lane,rise,form,loft}
+ }
+ function lateral(a,k){
+  if(k>=1)return 0;
+  const stage=sin(k*2*PI);
+  switch(a.motion){
+   case 'cross':return stage*(a.style==='answer'?93:65);
+   case 'runner':return stage*(a.style==='euro'?61:21);
+   case 'pivot':return sin(k*PI*3)*54;
+   case 'finish':return stage*(a.style==='jelly'?81:56);
+   case 'hook':return sin(k*PI)*(a.style==='babyhook'?47:20);
+   case 'turn':return stage*35;
+   case 'double':return -23*stage;
+   default:return 0
+  }
+ }
+ function progress(a,k,drift){
+  if(a.motion==='finish'||a.motion==='runner'||a.motion==='hook')return .74*k**1.31+.26*drift;
+  if(a.motion==='double')return .58*ease(k*2)+.42*ease(k*2-1);
+  if(['knee','sombor','fade'].includes(a.motion))return .46*ease(k)+.54*drift;
+  if(a.special&&a.delay)return ease(k);
+  return drift
+ }
+ function ability(s,p,a,r){
+  let {raw,shade,extraRange}=r;
+  const {id,hot,side}=p;
+  const mid=r.mid,three=r.worth===3,close=r.close,planted=r.set,skill=!!a.special;
+  const fast=p.turn>0;
+  switch(id){
+   case 12:if(!three){shade*=.69;if(close)raw+=6}break;
+   case 13:if(three){extraRange+=148;if(skill)raw+=4}break;
+   case 14:if(close||planted&&mid)shade*=.73;break;
+   case 15:if(close)raw+=7;break;
+   case 16:if(fast&&mid)raw+=11;break;
+   case 17:if(s.score[side]<s.score[1-side])raw+=9;break;
+   case 18:if(mid)shade*=.54;break;
+   case 19:if(three&&p.retreat)raw+=13;break;
+   case 21:if(planted||r.tight)raw+=9;break;
+   case 24:if(close||skill)shade*=.74;break;
+   case 25:if(mid&&abs(p.y)>46)raw+=11;break;
+   case 26:if(!close)shade*=.61;break;
+   case 28:if(s.shotClock>=420)raw+=9;break;
+   case 29:if(!three&&fast)raw+=9;break;
+   case 30:if(mid&&(fast||planted))raw+=10;break;
+   case 31:if(skill&&a.motion==='finish')shade*=.61;break;
+   case 33:raw+=min(3,s.stats[side].streak)*(hot?8:5);break;
+   case 34:if(close)shade*=.47;break;
+   case 35:if(hot&&r.tight)raw+=12;break;
+   case 37:if(close||hot&&planted)raw+=10;break;
+   case 38:if(three&&p.retreat)raw+=10;break
+  }
+  if(skill&&['fade','double','hook','pivot','knee','sombor','cross'].includes(a.motion))shade*=.74;
+  if(skill&&[13,19,38].includes(id))extraRange+=98;
+  if(skill&&id===21)extraRange+=58;
+  if(hot){
+   if([13,18,19,26,38].includes(id))extraRange+=144;
+   if([14,17,18,21,24,25,26,28,31,34,35,37].includes(id))shade*=.67;
+   if(id===38&&r.tight)shade*=.49;
+   if(three&&[13,17,21,28].includes(id))raw+=10
+  }
+  return {raw,shade,extraRange}
+ }
+ const shootingSkills=Object.keys(jumps);
+ globalThis.Signatures=Object.freeze({jumps,slams,defense,blockStyle,shootingSkills,shooting,lateral,progress,ability})
+})();

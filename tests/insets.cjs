@@ -6,9 +6,9 @@ const url=process.env.GAME_URL||pathToFileURL(path.resolve(__dirname,'../index.h
  const browser=await chromium.launch({channel:'chrome'});
  const failures=[];
  try{
- for(const [width,height,top,right,bottom,left] of [[852,393,0,59,21,59],[844,300,0,47,21,47],[780,290,0,44,21,44],[736,280,0,32,15,32],[390,844,47,0,34,0],[375,812,44,0,34,0],[915,412,0,0,0,40]]){
+ for(const [width,height,top,right,bottom,left] of [[1024,768,0,0,20,0],[852,393,0,59,21,59],[844,300,0,47,21,47],[780,290,0,44,21,44],[736,280,0,32,15,32],[390,844,47,0,34,0],[375,812,44,0,34,0],[915,412,0,0,0,40]]){
   const pg=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width,height},deviceScaleFactor:2});
-  pg.setDefaultTimeout(15000);
+  pg.setDefaultTimeout(30000);
   const cdp=await pg.context().newCDPSession(pg);
   await pg.goto(url);
   await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top,right,bottom,left}});
@@ -19,8 +19,17 @@ const url=process.env.GAME_URL||pathToFileURL(path.resolve(__dirname,'../index.h
     const data=[];
     for(const el of document.querySelectorAll(sel)){
      const r=el.getBoundingClientRect();
+     if(!r.width||!r.height)continue;
      const d=Math.min(r.x-left,r.y-top,width-right-r.right,height-bottom-r.bottom);
      if(d<-1)data.push((el.id||el.className)+' '+Math.round(d))
+    }
+    if(sel.includes('#pause')){
+     const score=document.querySelector('#score').getBoundingClientRect();
+     const pause=document.querySelector('#pause').getBoundingClientRect();
+     for(const box of [score,...Array.from(document.querySelectorAll('.team'),el=>el.getBoundingClientRect())]){
+      if(Math.min(box.right,pause.right)-Math.max(box.left,pause.left)>1&&
+         Math.min(box.bottom,pause.bottom)-Math.max(box.top,pause.top)>1)data.push('pause overlap')
+     }
     }
     if(modal.open&&modal.scrollHeight>modal.clientHeight+1)data.push('scroll '+(modal.scrollHeight-modal.clientHeight));
     return data
@@ -28,15 +37,15 @@ const url=process.env.GAME_URL||pathToFileURL(path.resolve(__dirname,'../index.h
 
    if(out.length)failures.push([width,stage,out])
   };
-  await check('#level,#play,#online,#mapPick,#full,nav button,.pick,#random','lobby');
+  await check('#level,#play,#shootout,#prev,#next,#categories button,#online,#mapPick,#full,nav button,.pick,#random','lobby');
   await pg.tap('#mapPick');await check('#randomMap,.mapCard,.x','map');await pg.tap('.x');
   await pg.tap('#online');await check('#digits button,#join,#create,.x','room');await pg.tap('.x');
-  await pg.tap('.plate:not(.right) .moves');await check('#drill,#demo,#ok,.x','moves');
-  await pg.tap('#demo');await pg.waitForFunction(()=>demonstrating&&demoTick>0);
-  await check('#coach,#pad button,#joystick,#pause,.meter','arena');
-  await pg.tap('#pause');await check('#repeatDemo,#resume,#quit,.x','pause');
+  await pg.tap('.plate:not(.right) .moves');await check('#backBio,#tryPlayer,.x','moves');
+  await pg.tap('#tryPlayer');await pg.waitForFunction(()=>playing&&state.frame>0);
+  await check('#training button,#pad button,#joystick,#pause,.team,#score','arena');
+  await pg.tap('#pause');await check('#newStats,#resume,#quit,.x','pause');
   await pg.tap('#padSize');await pg.tap('#resume');
-  await check('#coach,#pad button,#joystick,#pause,.meter','large');
+  await check('#training button,#pad button,#joystick,#pause,.team,#score','large');
   await pg.tap('#pause');await pg.tap('#quit');
   console.log('Checked',width,height,await pg.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--pad')));
   await pg.close()

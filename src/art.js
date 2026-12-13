@@ -1,35 +1,31 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const roster = [
- ['詹姆斯','LEBRON JAMES','热火',6,'#ff5723','勒布朗·詹姆斯'],
- ['科比','KOBE BRYANT','湖人',24,'#b661ff','科比·布莱恩特'],
- ['汤普森','KLAY THOMPSON','勇士',11,'#00caff','克莱·汤普森'],
- ['阿尔德里奇','LAMARCUS ALDRIDGE','马刺',12,'#cfedff','拉马库斯·阿尔德里奇'],
- ['乔治','PAUL GEORGE','训练装','','#b26bff','保罗·乔治'],
- ['亚历山大','S. GILGEOUS-ALEXANDER','雷霆',2,'#35bdff','谢伊·吉尔杰斯-亚历山大'],
- ['戴维斯','ANTHONY DAVIS','奇才',23,'#ff3754','安东尼·戴维斯'],
- ['雷·阿伦','RAY ALLEN','凯尔特人',20,'#61ffb6','雷·阿伦'],
- ['皮尔斯','PAUL PIERCE','凯尔特人',34,'#6beda5','保罗·皮尔斯'],
- ['加内特','KEVIN GARNETT','凯尔特人',5,'#abff3e','凯文·加内特'],
- ['詹姆斯','LEBRON JAMES','热火',6,'#ff3923','勒布朗·詹姆斯','碳纤黑面'],
- ['科比','KOBE BRYANT','湖人',24,'#ffcc49','科比·布莱恩特','透明面罩']
-].map(([name,en,team,no,color,full,mask],id)=>({name,en,team,no,color,full,mask,id,
- title:name+(mask?' · 觉醒':''),left:id===1||id===3||id===11}));
+const roster=Players;
 const mediaUrl=name=>window.rimArt?.[name]||'assets/'+name+'.webp';
 const imageAt = name => {const i=new Image();i.src=mediaUrl(name);return i};
 const stages=['天台夜场','海滨落日','冠军主场','霓虹雨巷','高架街区','雪山极光','山城灯火','月下樱桥','地球轨道'];
 const stageArt=[imageAt('court')];
 let stage=0;
 const getStage=i=>stageArt[i]||(stageArt[i]=imageAt('court'+i));
-const faces=roster.map(p=>imageAt('h'+p.id)),portraits=roster.map(p=>imageAt('p'+p.id));
+// The first lobby page needs only ten faces. Share the decoded head with
+// the on-court rig, preview and comparison view when a player is selected.
+const faces=[],portraits=[];
+const faceAt=id=>faces[id]||(faces[id]=imageAt('h'+id));
 // The two sides use separately lettered jerseys. Only the unmarked purple practice shirt is reversible.
 const alternates=[];
 function matchupArt(id,side){
  const reverse=roster[id].left!==!!side;
- const sprite=reverse&&id!==4?(alternates[id]||(alternates[id]=imageAt('q'+id))):portraits[id];
+ const sprite=reverse&&id!==4?(alternates[id]||(alternates[id]=imageAt('q'+id))):(portraits[id]||(portraits[id]=imageAt('p'+id)));
  return {sprite,flip:reverse&&id===4?-1:1}
 }
+function heatPosition(id){
+ const cell=id<12?id:id-12;
+ return 100*(cell%4)/3+'% '+(100*Math.floor(cell/4)/(id<12?2:6))+'%'
+}
 const paths={
+ note:'M9 17V6l12-3v12M9 10l12-3M9 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 15a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+ gear:'M9 4 10 2h4l1 2 2 1 2-.4 2 3.5-1.5 2L20 13l1 2-2 3.5-2.6-.2-1.8 1.2-.6 2.4h-4L9 20l-2-1-2 .1L3 15l1.4-1.9v-2.4L3 9l2-4 2 .3ZM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+ return:'M5 12h14M11 6l-6 6 6 6',
  book:'M3 4q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1Z M12 5v15',
  sound:'M3 9h4l5-5v16l-5-5H3Z M16 8q4 4 0 8 M19 4q8 8 0 16',
  mute:'M3 9h4l5-5v16l-5-5H3Z M16 9l6 6m0-6-6 6',

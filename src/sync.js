@@ -1,0 +1,168 @@
+// Ordered two-player protocol. Only the host scores. The guest replays unacknowledged
+// inputs on fresh snapshots. Shot durations are measured by the device that shot.
+(() => {
+ 'use strict';
+ const H=Hoops,{min,max,abs}=Math;
+ const bounded=(n,limit=1e7)=>Number.isFinite(n)&&abs(n)<=limit;
+ const whole=(n,limit=1e7)=>Number.isSafeInteger(n)&&n>=0&&n<=limit;
+ const slot=i=>i===0||i===1;
+ const pair=a=>Array.isArray(a)&&a.length===2;
+ const position=p=>p&&bounded(p.x,6000)&&bounded(p.y,3000)&&bounded(p.z,3000);
+ const short=s=>typeof s==='string'&&s.length<=48&&!/[<>&]/.test(s);
+ const number=n=>typeof n==='number'&&Number.isFinite(n);
+ const leaf=v=>v==null||typeof v==='boolean'||bounded(v)||short(v);
+ const flat=o=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.values(o).every(leaf);
+ const actions=['shot','dash','board','block','steal','fake','flex','catch','dunk','stagger'];
+ const buttons=H.buttons;
+ const sample=H.create();
+ const statKeys=Object.keys(sample.stats[0]),playerKeys=Object.keys(sample.p[0]).filter(k=>k!=='act'&&k!=='buffer'&&k!=='cd');
+ const pack=(obj,keys)=>keys.map(k=>obj[k]);
+ function unpack(list,keys){
+  if(!Array.isArray(list)||list.length!==keys.length)return null;
+  const obj={};for(let i=0;i<keys.length;i++)obj[keys[i]]=list[i];
+  return obj
+ }
+ function control(raw){
+  const out={x:0,y:0};
+  if(!raw||typeof raw!=='object')return out;
+  const axis=t=>number(t)?max(-1,min(1,t)):0;
+  out.x=axis(raw.x);out.y=axis(raw.y);
+  if(whole(raw.tap,31)&&raw.tap)out.tap=raw.tap;
+  for(const k of buttons)if(raw[k]===true)out[k]=true;
+  if(raw.up)for(const k of ['shoot','skill']){
+   const v=raw.up[k];
+   if(number(v)&&v>=0&&v<=180){
+    (out.up||(out.up={}))[k]=v;
+    delete out[k]
+   }
+  }
+  return out
+ }
+ function packState(s){
+  const {owner,attack,shotClock,phase,wait,frame,period,time,score,winner,extra,serial,seed,next,last,release}=s;
+  return {owner,attack,shotClock,phase,wait,frame,period,time,winner,extra,serial,seed,next,last,release,
+   score:score.slice(),ball:{...s.ball},stats:s.stats.map(st=>pack(st,statKeys)),
+   p:s.p.map(p=>[pack(p,playerKeys),p.cd.slice(),p.act&&{...p.act},p.buffer&&{...p.buffer}])}
+ }
+ function readState(v,ids){
+  if(!v||!pair(v.p)||!pair(v.score)||!pair(v.stats)||!v.score.every(n=>whole(n,13))||
+     !whole(v.frame)||!whole(v.period)||!whole(v.serial)||!whole(v.time,Court.match)||!whole(v.wait,90)||
+     !whole(v.shotClock,Court.clock)||!whole(v.seed,4294967295)||typeof v.extra!=='boolean'||
+     !slot(v.attack)||![0,1,-1].includes(v.owner)||![null,0,1].includes(v.winner)||
+     !['play','score','over','turn'].includes(v.phase)||v.next!=null&&!slot(v.next)||
+     (v.phase==='over')!==(v.winner!==null)||v.last!=null&&!flat(v.last)||v.release!=null&&!flat(v.release))return null;
+  const b=v.ball;
+  if(!position(b)||!flat(b)||!slot(b.last)||![b.vx,b.vy,b.vz,b.spin,b.age].every(number)||
+     !['carry','flight','roll','net','free','dead'].includes(b.mode)||
+     b.mode==='roll'&&(!whole(b.span,30)||!b.span||![b.lr,b.r0,b.theta].every(number)))return null;
+  const p=[],stats=[];
+  for(let i=0;i<2;i++){
+   if(!Array.isArray(v.p[i])||v.p[i].length!==4||!Array.isArray(v.stats[i])||!v.stats[i].every(n=>whole(n)))return null;
+   const [body,cd,act,buffer]=v.p[i],q=unpack(body,playerKeys),st=unpack(v.stats[i],statKeys);
+   if(!q||!st||q.id!==ids[i]||q.side!==i||!position(q)||!flat(q)||![-1,1].includes(q.face)||
+      !Array.isArray(cd)||cd.length!==5||!cd.every(n=>whole(n,2000))||
+      ![q.energy,q.hot,q.jumpCd,q.drib,q.cycle,q.drive,q.vx,q.vy].every(number)||
+      st.points!==v.score[i]||buffer!=null&&(!flat(buffer)||!buttons.includes(buffer.key)))return null;
+   if(act!=null){
+    const {origin,...fields}=act;
+    if(origin!=null&&(!pair(origin)||!origin.every(number)))return null;
+    if(!flat(fields)||!actions.includes(act.kind)||!whole(act.t,220)||!whole(act.n,220)||act.n<1)return null;
+    if(act.kind!=='flex'&&![act.x,act.y,act.tx,act.ty].every(number))return null;
+    if(act.kind==='shot'&&(!buttons.includes(act.key)||![act.center,act.delay,act.rise,act.fromX,act.fromY].every(number)))return null;
+    if(act.kind==='dunk'&&(!number(act.contact)||!number(act.rise)))return null
+   }
+   p.push(Object.assign(q,{cd,act,buffer}));stats.push(st)
+  }
+  const {owner,attack,shotClock,phase,wait,frame,period,time,score,winner,extra,serial,seed,next,last,release}=v;
+  return {mode:'duel',owner,attack,shotClock,phase,wait,frame,period,time,score,winner,extra,serial,seed,next,
+   last,release,stats,p,ball:b,events:[],gym:{...sample.gym},rack:{index:0,marks:[]}}
+ }
+ function copy(s){
+  return {...s,p:s.p.map(p=>({...p,cd:p.cd.slice(),act:p.act&&{...p.act},buffer:p.buffer&&{...p.buffer}})),
+   score:s.score.slice(),ball:{...s.ball},stats:s.stats.map(o=>({...o})),events:[]}
+ }
+ // Preserve press and release edges across a late batch. For ordinary packets
+ // consume exactly one real guest sample per 60 Hz tick.
+ function merge(first,last){
+  const v={...last};
+  if(first.tap)v.tap=first.tap|(last.tap||0);
+  for(const k of ['shoot','skill'])if(first.up?.[k]!=null&&!last[k]&&last.up?.[k]==null){
+   v.up={...v.up,[k]:first.up[k]}
+  }
+  return v
+ }
+ class Host {
+  constructor(session,now){
+   this.session=session;this.at=now;this.ack=this.seq=this.tick=0;
+   this.remote={};this.queue=[];this.fx=[]
+  }
+  receive(m,now){
+   if(m.t!=='input'||!m.data||m.session!==this.session||!whole(m.seq)||m.seq<=this.seq)return false;
+   this.seq=m.seq;this.at=now;
+   this.queue.push({seq:m.seq,data:control(m.data)});
+   if(this.queue.length>30)this.queue.shift();
+   return true
+  }
+  next(now){
+   const q=this.queue;
+   if(now-this.at>370){q.length=0;this.remote={};this.ack=this.seq}
+   if(!q.length)return this.remote;
+   let {seq,data}=q.shift();
+   while(q.length>1){
+    const next=q.shift();
+    seq=next.seq;data=merge(data,next.data)
+   }
+   this.ack=seq;this.remote=Controls.hold(data);return data
+  }
+  frame(s,cd,local){
+   this.tick++;
+   if(!cd)this.fx.push(...s.events);
+   if(this.tick%3!==0&&s.winner===null&&!this.fx.some(e=>e.type!=='bounce')&&cd!==1)return null;
+   const m={t:'world',session:this.session,tick:this.tick,cd,ack:this.ack,s:packState(s),
+    host:Controls.hold(local),fx:this.fx};
+   this.fx=[];return m
+  }
+ }
+ class Guest {
+  constructor(session,ids,now){
+   this.session=session;this.ids=ids.slice();this.at=now;this.tick=this.seq=this.ack=0;
+   this.origin=null;this.remote={};this.pending=[];this.future=null;this.cd=0
+  }
+  input(data,cd){
+   const seq=++this.seq;
+   if(!cd){
+    this.pending.push({seq,data});
+    if(this.pending.length>24)this.pending.shift()
+   }
+   return {t:'input',seq,data,session:this.session}
+  }
+  receive(m,now){
+   if(m.t!=='world'||m.session!==this.session||!whole(m.tick)||m.tick<=this.tick||!whole(m.cd,108)||
+      !whole(m.ack,this.seq)||m.ack<this.ack||!Array.isArray(m.fx)||m.fx.length>30||
+      !m.fx.every(e=>flat(e)&&position(e)&&slot(e.side)&&short(e.type)))return null;
+   const s=readState(m.s,this.ids);
+   if(!s||this.origin&&s.frame<this.origin.frame)return null;
+   this.origin=s;this.at=now;this.remote=Controls.hold(control(m.host));
+   this.cd=m.cd;this.tick=m.tick;this.ack=m.ack;
+   this.pending=this.pending.filter(row=>row.seq>this.ack);
+   this.future=copy(s);
+   if(!m.cd&&s.winner===null)for(const {data} of this.pending.slice(-16))this.advance(data);
+   return {s:this.view(),fx:m.fx}
+  }
+  advance(input){
+   const s=this.future;
+   if(!s||this.cd||s.phase!=='play'||s.frame-this.origin.frame>=16||this.origin.winner!==null)return;
+   H.step(s,this.remote,input)
+  }
+  view(){
+   const s=this.future,a=this.origin;
+   if(!s||!a)return null;
+   // Position, poses and the meter can move immediately. The scoreboard and
+   // all whistles always use confirmed values, including overtime and rematches.
+   if(a.phase!=='play'||a.winner!==null)return a;
+   return {...s,score:a.score,stats:a.stats,time:a.time,shotClock:a.shotClock,winner:a.winner,
+    phase:a.phase,extra:a.extra,events:a.events,last:a.last}
+  }
+ }
+ globalThis.RoomSync=Object.freeze({Guest,Host,packState,readState,control,copy});
+})();

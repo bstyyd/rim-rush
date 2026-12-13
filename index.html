@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0d0e16">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>街球激斗 · RIM RUSH</title>
+<title>街球对决 · RIM RUSH</title>
 <link rel="icon" href="assets/logo.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon192.png">
@@ -17,10 +17,12 @@
 <body>
 <main id="lobby">
  <header>
-  <h1><img src="assets/logo.svg" alt=""><span>街球<em>激斗</em></span><small>RIM RUSH</small></h1>
+  <h1><img src="assets/logo.svg" alt=""><span>街球<em>对决</em></span><small>RIM RUSH</small></h1>
   <nav>
+   <button id="settings" data-icon="gear" aria-label="游戏设置"></button>
    <button id="help" data-icon="book" aria-label="玩法说明">玩法说明</button>
-   <button id="sound" data-icon="sound" aria-label="音效开关"></button>
+   <button id="jukebox" data-icon="note" aria-label="球场音乐"></button>
+   <button id="sound" data-icon="sound" aria-label="全部声音开关"></button>
    <button id="full" data-icon="full" aria-label="切换全屏"></button>
   </nav>
  </header>
@@ -38,18 +40,24 @@
   <div class="line">
    <h2>选择球员</h2>
    <div class="roles"><button id="mine">我方</button><button id="rival">对手</button></div>
+   <div id="categories" aria-label="位置筛选"></div>
    <button id="random" data-icon="shuffle">随机</button>
   </div>
-  <div id="roster"></div>
+  <div class="strip">
+   <button id="prev" aria-label="上一组球员">‹</button>
+   <div id="roster"></div>
+   <button id="next" aria-label="下一组球员">›</button>
+  </div>
   <div class="actions">
-   <button id="level" data-icon="cpu"><span>简单</span><i></i></button>
-   <button id="play" class="gold" data-icon="play">单人开战</button>
+   <button id="level" data-icon="cpu"><span>入门</span><i></i></button>
+   <button id="play" class="gold" data-icon="play">单人开球</button>
+   <button id="shootout" data-icon="shoot">三分挑战</button>
    <button id="online" class="violet" data-icon="duo">好友联机</button>
   </div>
  </section>
 </main>
-<section id="game" hidden aria-label="街球决斗场">
- <div id="world"><canvas id="fight" width="1536" height="768"></canvas></div>
+<section id="game" hidden aria-label="篮球场">
+ <div id="world"><canvas id="court" width="1536" height="768"></canvas></div>
  <div id="hud"></div>
  <div id="delay" hidden></div>
  <button id="pause" aria-label="暂停与退出" data-icon="pause"></button>
@@ -57,19 +65,32 @@
   <div id="joystick" aria-label="移动摇杆"><div id="stick"></div></div>
   <div id="pad"></div>
  </div>
- <div id="battleTip"></div>
- <div id="coach" hidden></div>
+ <div id="tip"></div>
+ <div id="training" hidden></div>
+ <div id="signal" hidden></div>
 </section>
 <dialog id="modal"><div id="sheet"></div></dialog>
 <div id="notice" role="status"></div>
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="src/rooms.js"></script>
-<script src="src/combat.js"></script>
-<script src="src/drills.js"></script>
+<script src="src/players.js"></script>
+<script src="src/motion.js"></script>
+<script src="src/signatures.js"></script>
+<script src="src/hoops.js"></script>
+<script src="src/ai.js"></script>
+<script src="src/input.js"></script>
+<script src="src/sync.js"></script>
 <script src="src/athletes.js"></script>
 <script src="src/art.js"></script>
+<script src="src/music.js"></script>
 <script src="src/audio.js"></script>
+<script src="src/arena.js"></script>
+<script src="src/courtshow.js"></script>
+<script src="src/flair.js"></script>
 <script src="src/render.js"></script>
+<script src="src/lobby.js"></script>
+<script src="src/jukebox.js"></script>
+<script src="src/scoreboard.js"></script>
 <script src="src/game.js"></script>
 </body></html>

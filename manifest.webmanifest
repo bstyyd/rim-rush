@@ -1,7 +1,7 @@
 {
- "name":"街球激斗 · RIM RUSH",
- "short_name":"街球激斗",
- "description":"横屏篮球格斗，单人对决、练习场与好友联机。",
+ "name":"街球对决 · RIM RUSH",
+ "short_name":"街球对决",
+ "description":"横屏 1 对 1 篮球，三分挑战、练习场和好友房间。",
  "lang":"zh-CN",
  "start_url":"./",
  "scope":"./",

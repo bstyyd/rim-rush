@@ -2,5 +2,6 @@
 *.cmd text eol=crlf
 *.webp binary
 *.png binary
+*.mp3 binary
 vendor/*.js -text
 tools/ws/** -text

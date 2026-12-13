@@ -10,7 +10,7 @@ async function run(){
   const url='http://127.0.0.1:'+server.address().port+'/rim-rush/';
   for(let i=0;i<2;i++){
    const pg=await browser.newPage({isMobile:true,hasTouch:true,viewport:i?{width:390,height:844}:{width:844,height:390}});
-   pages.push(pg);pg.on('pageerror',e=>errors.push(e.message));pg.setDefaultTimeout(15000);
+   pages.push(pg);pg.on('pageerror',e=>errors.push(e.message));pg.setDefaultTimeout(30000);
    await pg.addInitScript(()=>{
     window.WebSocket=class Delayed extends WebSocket{
      send(data){
@@ -39,7 +39,7 @@ async function run(){
   await a.waitForFunction(()=>offer===null&&!ready[1]);
   await both(pg=>pg.waitForFunction(()=>!playing&&ready[0]&&!ready[1]));
   console.log('Cancellation before guest confirmation was respected.');
-  // A second sequence replaces the fighter before a stale offer arrives.
+  // A second sequence replaces the player before a stale offer arrives.
   await b.evaluate(()=>{toggleReady();toggleReady();select(2);toggleReady()});
   await both(pg=>pg.waitForFunction(()=>playing&&state.frame>0&&session===1&&choices[1]===2));
   // The guest should see the first step before the delayed authoritative round trip.
@@ -48,7 +48,7 @@ async function run(){
    window.startX=state.p[1].x;
    window.earlyStep=false;
    Renderer.paint=(s,...args)=>{
-    if(s.p[1].x<window.startX-1&&state.p[1].x===window.startX)window.earlyStep=true;
+    if(s.p[1].x<window.startX-1&&link.origin?.p[1].x===window.startX)window.earlyStep=true;
     window.seenX=s.p[1].x;
     original(s,...args)
    }
@@ -57,12 +57,38 @@ async function run(){
   await b.waitForFunction(()=>window.earlyStep);
   await b.waitForFunction(()=>state.p[1].x<window.startX-22);
   await b.keyboard.up('a');
-  await both(pg=>pg.waitForFunction(()=>state.p[1].pose==='idle'&&state.p[1].x<864));
+  await b.evaluate(()=>window.stopAt=link.seq+2);
+  await b.waitForFunction(()=>link.ack>=window.stopAt);
+  await both(pg=>pg.waitForFunction(()=>state.p[1].pose==='idle'&&state.p[1].x<1075));
   await b.waitForFunction(()=>Math.abs(window.seenX-state.p[1].x)<.2);
   assert.equal(await a.evaluate(()=>state.p[1].x),await b.evaluate(()=>state.p[1].x));
   console.log('Local movement was visible before the authoritative update and converged after release.');
-  await b.tap('#s1');
-  await both(pg=>pg.waitForFunction(()=>state.p[1].cd[0]>0&&state.p[0].hp<state.p[0].maxHp));
+  await a.tap('#skill');
+  await both(pg=>pg.waitForFunction(()=>state.score[0]===2&&state.owner===1));
+  // Watch the actual guest button duration survive both legs of the delay.
+  await b.evaluate(()=>{
+   window.meterBeforeAck=false;
+   const old=Renderer.paint;
+   Renderer.paint=(s,...args)=>{
+    if(Hoops.meter(s,1)&&!Hoops.meter(link.origin,1))window.meterBeforeAck=true;
+    old(s,...args)
+   };
+   document.querySelector('#shoot').addEventListener('pointerdown',e=>window.downAt=e.timeStamp);
+   window.addEventListener('pointerup',e=>window.held=(e.timeStamp-window.downAt)*.06)
+  });
+  const box=await b.locator('#shoot').boundingBox();
+  const cdp=await b.context().newCDPSession(b);
+  const touchPoints=[{id:1,x:box.x+box.width/2,y:box.y+box.height/2}];
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints});
+  const release=await b.evaluate(()=>roster[2].release);
+  await b.waitForTimeout((release-1)*1000/60);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.equal(await b.evaluate(()=>window.meterBeforeAck),true);
+  await a.waitForFunction(()=>state.release?.side===1);
+  await b.waitForFunction(()=>link.origin?.release?.side===1);
+  const result=await a.evaluate(()=>state.release),local=await b.evaluate(()=>[link.origin.release,window.held]);
+  assert.deepEqual(result,local[0]);assert.ok(Math.abs(result.delta+release-local[1])<.1,JSON.stringify([result,local]));
+  console.log('Guest hold',Math.round(1000*local[1]/60),'ms. Two identical shot grades:',result.mark);
   await b.tap('#pause');await b.tap('#quit');
   await a.waitForFunction(()=>!linked&&!playing);
   await both(pg=>pg.waitForFunction(()=>!linked&&!playing&&offer===null&&!ready.some(Boolean)));

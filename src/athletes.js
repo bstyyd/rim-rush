@@ -5,20 +5,57 @@
   const sin = Math.sin, cos = Math.cos, pi = Math.PI, clamp = n => Math.max(0, Math.min(1, n));
   const mix = (a, b, t) => a + (b - a) * t;
   const ease = n => (n = clamp(n), n * n * (3 - 2 * n));
-  const uniforms = [
-    // Team, number, jersey, trim, lettering, skin, reflected light, build, height
-    ['MIAMI', 6, '#252330', '#ec2834', white, '#95432b', '#eb8853', 1.13, 1.01],
-    ['LAKERS', 24, gold, violet, white, '#a65031', '#fc9a5e', 1, .99],
-    ['GOLDEN STATE', 11, '#123291', gold, gold, '#e59056', '#ffd094', 1, .99],
-    ['SPURS', 12, '#252632', '#bfc4d5', white, '#a85330', '#fa9e67', 1.05, 1.05],
-    ['', 0, '#5439ac', '#b694ff', white, '#9e4c30', '#e98a54', 1, 1],
-    ['THUNDER', 2, '#097be2', '#ff7623', white, '#a55431', '#ec9557', .91, .98],
-    ['Wizards', 23, '#eff3fc', '#ef2736', '#ed132a', '#ba6139', '#ffae6d', 1.1, 1.04],
-    ['CELTICS', 20, '#fafdfb', '#037249', '#02603e', '#bb6038', '#ffaf69', .99, .97],
-    ['CELTICS', 34, '#fafdfb', '#037249', '#02603e', '#a65332', '#f8a867', 1.08, 1],
-    ['CELTICS', 5, '#fafdfb', '#037249', '#02603e', '#74361f', '#cd6d43', .98, 1.07]
-  ].map(([name, no, shirt, trim, text, skin, shine, width, height], id) =>
-    ({name, no, shirt, trim, text, skin, shine, width, height, id}));
+  const textiles = [
+    ['MIAMI', '#252330', '#ed2734', '#fff4df', '#914129', '#e6874e'],
+    ['LAKERS', '#ffca28', '#552095', '#fff9ea', '#a65031', '#fc9a5e'],
+    ['GOLDEN STATE', '#123291', '#ffc727', '#ffc727', '#df8a52', '#ffd196'],
+    ['SPURS', '#222331', '#bcc4cd', '#f6f7ff', '#a85330', '#fa9e67'],
+    ['', '#5439ac', '#b694ff', '#fffafb', '#9e4c30', '#e98a54'],
+    ['THUNDER', '#087be4', '#ff7527', '#fffafa', '#a55431', '#ec9557'],
+    ['wizards', '#f4f5fb', '#ee2935', '#ec102e', '#bc633c', '#ffac6a'],
+    ['CELTICS', '#f6faf8', '#037249', '#046444', '#b85d37', '#ffaf6c'],
+    ['CELTICS', '#f6faf8', '#037249', '#046444', '#a65332', '#f8a867'],
+    ['CELTICS', '#f6faf8', '#037249', '#046444', '#74361f', '#cd6d43'],
+    null,
+    null,
+    ['BULLS', '#da1727', '#131420', '#171525', '#92452a', '#eb854e'],
+    ['GOLDEN STATE', '#193c9a', '#ffc727', '#ffc727', '#da8345', '#ffd391'],
+    ['ROCKETS', '#fff7f6', '#d81c32', '#c31127', '#e29b66', '#ffd7a4'],
+    ['LAKERS', '#ffca28', '#552095', '#fff9ea', '#833e27', '#d37840'],
+    ['Sixers', '#fff9ed', '#c1222b', '#211f2e', '#b56339', '#ffac68'],
+    ['ROCKETS', '#e6202a', '#f5eded', '#ffffff', '#8a412b', '#e1854e'],
+    ['THUNDER', '#f6fbff', '#2478c7', '#1977bd', '#7e4029', '#d47949'],
+    ['ROCKETS', '#e62024', '#f5eded', '#ffffff', '#783b22', '#cd6f46'],
+    ['LAKERS', '#4c2485', '#f3b718', '#ffc532', '#87422a', '#df874c'],
+    ['CELTICS', '#f6faf8', '#037249', '#046444', '#efae86', '#ffe2ab'],
+    ['BULLS', '#f9f5f4', '#da1c26', '#ed1c28', '#8b472c', '#dd7947'],
+    ['SPURS', '#fafaff', '#272736', '#191825', '#783d28', '#cb7445'],
+    ['ROCKETS', '#fff7f6', '#e21c32', '#c31127', '#773821', '#ce7046'],
+    ['SPURS', '#fbfbff', '#2c2736', '#191825', '#925033', '#e69559'],
+    ['DALLAS', '#f7f7ff', '#1b426d', '#142447', '#e9a376', '#ffd298'],
+    ['TORONTO', '#542582', '#211a27', '#fffafa', '#813c20', '#d47a3e'],
+    ['SUNS', '#fff6ee', '#ff682a', '#34164e', '#dd996b', '#ffdca3'],
+    ['HEAT', '#fafafe', '#d12233', '#c8232b', '#713a24', '#c97040'],
+    ['Clippers', '#f9faff', '#2c5890', '#1c4690', '#8e482d', '#ee945a'],
+    ['BULLS', '#d41e30', '#1a1528', '#171725', '#a75a36', '#f49b61'],
+    ['THUNDER', '#ffffff', '#1087df', '#136fb2', '#ae5b39', '#ee9563'],
+    ['NEW YORK', '#154eb2', '#f97c27', '#ff8c2b', '#e09862', '#ffd695'],
+    ['CLEVELAND', '#841b36', '#f6b424', '#ffc33a', '#793e26', '#e07d4c'],
+    ['RAPTORS', '#f4f2ef', '#ce1727', '#161b29', '#80402a', '#d47e4c'],
+    ['BUCKS', '#fff5dd', '#0b4632', '#064231', '#85482e', '#d78553'],
+    ['NUGGETS', '#fdfdff', '#182443', '#16243e', '#eaa376', '#ffdcac'],
+    ['DALLAS', '#162b50', '#7fca5f', '#b4ea7e', '#e8a476', '#ffd6a5']
+  ];
+  const uniforms=Players.map(p=>{
+    const id=p.mask?p.id-10:p.id;
+    const [name,shirt,trim,text,skin,shine]=textiles[id];
+    const weight=p.kg/(p.cm/100)**2;
+    const width=p.build*.835;
+    const body=width*(.97+.03*weight/24);
+    return {name,no:p.no,id,shirt,trim,text,skin,shine,width,body,arms:p.arms,height:p.height,
+      dark:[0,2,3,4,12,13,17,19,20,27,31,33,34,38].includes(id),
+      studio:p.mask?'mask':p.id===4?'tee':'court'}
+  });
 
   // The paths are immutable. Store them once, even when there are several afterimages.
   const geometry = new Map();
@@ -64,9 +101,10 @@
   }
 
   function sneaker(c, u, x, y, tilt) {
-    const base = u.id === 0 || u.id === 3 ? '#302b3a' : white;
-    const accent = u.id === 1 || u.id === 2 ? gold : u.trim;
+    const base = [0,3,9,12,17,19,20,27,31,35].includes(u.id) ? '#302b3a' : white;
+    const accent = [1,2,13,15].includes(u.id) ? gold : u.trim;
     c.save(); c.translate(x, y); c.rotate(tilt);
+    c.scale(.9 + .08*(u.width-1), .945);
     shape(c, 'M-10 -8 L1 -4 L8 -9 L14 0 Q28 2 28 8 L26 11 L-10 11 Q-14 5 -10 -8Z', base, ink);
     shape(c, 'M-10 -6 L-4 1 L6 2 L15 -1 L8 6 L-10 7Z', accent);
     shape(c, 'M-10 -4 L-3 2 L5 6 L-10 6Z M16 0 L24 3 L20 4 L14 3Z', '#14092778');
@@ -75,63 +113,90 @@
     shape(c, 'M-11 6 L6 7 L28 5 L27 10 L18 12 L-10 11Z', accent, ink, 1.6);
     shape(c, 'M-9 7 L6 8 L24 6 M4 -3 L11 -4 M8 0 L13 -1 M11 2 L15 1', null, white, 1.3);
     shape(c, 'M-7 9 L-7 10 M0 9 L0 10 M7 9 L7 10 M18 8 L18 10 M22 8 L22 10', null, ink, 1);
+    shape(c,'M-10 5 L-4 5 L1 6 L5 5 L21 4 L27 5 M-9 8 L0 9 L9 9 M-6 -6 L-1 -4',null,'#fffafaac',.85);
+    shape(c,'M0 -5 L5 -2 M4 -7 L9 -4 M7 -7 L12 -3 M9 -4 L15 -2 M12 -1 L18 0',null,ink,.85);
+    dot(c,-5,2,1.36,u.trim,ink,.62);
     c.restore();
   }
   function leg(c, u, pose, near) {
     const s = near ? -1 : 1, foot = near ? pose.back : pose.front;
-    const hip = [pose.x + s * 13 * u.width, pose.y], knee = joint(hip, foot, 46, near ? .63 : 1);
+    const hip = [pose.x + s * 13 * u.width, pose.y], knee = joint(hip, foot, 48.6, pose.relaxed?.075:near?.81:.95);
+    if(pose.relaxed)knee[0]+=(near?-1:1)*2;
     const shorts = u.id === 4 ? '#241d44' : u.shirt;
-    const sock = [0, 3, 9].includes(u.id) ? '#272530' : white;
+    const sock = [0, 3, 9, 17, 19, 23, 27, 31, 33, 34, 35].includes(u.id) ? '#272530' : white;
     link(c, knee, foot, u.width);
-    shape(c, 'M-10 -8 L9 -7 Q14 -1 10 6 L7 40 L-7 40 L-9 25 Q-14 15 -10 4Z', u.skin, ink);
+    shape(c, 'M-10 -8 L9 -7 Q12 -2 10 6 L7 40 L-7 40 L-9 26 Q-14 16 -10 4Z', u.skin, ink,1.86);
     shape(c, 'M-11 1 L-1 9 L-1 14 L-7 25Z M-8 6 L-10 17 L-7 12 L-6 19 L0 21Z', '#451531b3');
     shape(c, 'M8 2 L8 15 L5 22 L4 7Z', u.shine);
     shape(c, 'M-9 19 Q0 22 9 19 L8 40 L-8 40Z', sock, ink, 1.6);
     shape(c, 'M-8 21 L-2 23 L-3 39 L-8 40Z', '#140f4073');
     shape(c, 'M-8 25 Q0 28 8 25', null, u.trim, 2);
+    shape(c,'M-6 25 L-5 37 M-3 26 L-2 36 M1 27 L1 34 M6 25 L5 34',null,'#8d8aa988',.85);
+    if([6,17,22,23,26,31,33,34,35].includes(u.id) && (near || [6,31,33].includes(u.id))){
+      shape(c,'M-11 -2 L10 -3 L9 17 Q1 21 -8 18Z',u.dark?'#282535':'#eef1f9',ink,1.3);
+      shape(c,'M-9 6 L-2 11 L8 7 M-6 14 L6 10',null,'#80859c9b',1.45);
+    }
     c.restore();
     sneaker(c, u, foot[0], foot[1], foot[2]);
     link(c, hip, knee, u.width);
-    shape(c, 'M-13 19 L13 19 L10 41 Q2 51 -10 42Z', u.skin, ink);
+    shape(c, 'M-13 19 L13 19 L10 41 Q3 48 -10 42Z', u.skin, ink,1.8);
+    shape(c, 'M-9 35 L6 29 L10 38 L5 43 L4 39 L-5 44 L-9 41Z', '#2f163635');
+    shape(c, 'M9 32 Q10 36 7 40 L4 37 L3 40 L2 36Z',u.shine);
+    shape(c, 'M-8 39 Q-6 42 0 43 M-9 41 L-5 43',null,'#250c2f77',.9);
     shape(c, 'M-12 27 L-9 42 L-2 45 L0 34 L11 32 L11 23Z', '#39112991');
-    shape(c, 'M-14 -7 L11 -7 L17 16 L16 21 L19 25 L20 31 L-17 36 L-15 27 L-17 11Z', shorts, ink);
+    shape(c, 'M-14 -7 L11 -7 L17 16 L16 21 L19 25 L20 31 Q5 35 -17 36 L-15 27 L-17 11Z', shorts, ink,2.15);
+    shape(c, 'M-15 26 L16 21 L0 26 L11 24 L17 26 L9 26 L14 28 L-14 31Z', '#130a2935');
     shape(c, 'M-13 0 L6 16 L-1 13 L16 26 L-11 30 L-14 19 L-7 21Z', '#100f2573');
     shape(c, 'M-14 0 L-9 0 L-7 34 L-15 35 L-13 25Z', u.trim);
     shape(c, 'M-11 2 L-9 32 M-15 30 L17 26', null, '#ffffffb0', 1.5);
     shape(c, 'M-16 33 L19 29', null, u.trim, 3);
     shape(c, 'M4 4 L14 22 L7 18 L12 20Z', '#ffffff8c');
     shape(c, 'M-7 4 L0 13 L-2 8 L9 17 M-6 14 L4 23 L-4 20 M15 25 L11 22 L1 18', null, '#14153169', 1.2);
+    shape(c,'M14 20 L15 24 M10 12 L14 20 M9 13 L12 20 M6 14 L9 20 M-6 25 L-2 28 M-4 24 L1 28 M-2 23 L3 27 M1 23 L6 26',null,'#29224359',.86);
+    shape(c,'M-15 34 Q-3 34 19 30 M-8 2 L-5 4 M11 8 L14 16',null,'#fff7daac',.85);
     c.restore();
   }
 
   function lettering(c, u, flip) {
-    if (!u.no) return;
+    if (u.no==='') return;
     c.save(); c.scale(flip, 1);
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.transform(1, -.045 * flip, -.07, 1, 0, 0);
-    if (u.id === 2) {
+    if ([2,13].includes(u.id)) {
       dot(c, 0, -32, 18, gold, gold);
       dot(c, 0, -32, 16.5, gold, u.shirt, 1.8);
       shape(c, 'M-14 -29 Q-10 -37 -9 -43 L-9 -20 M-9 -41 Q-3 -30 15 -26 M-14 -27 L15 -25 M-4 -33 L-4 -19 M1 -31 L1 -18 M6 -29 L6 -18', null, u.shirt, 1.5);
-      c.fillStyle = u.shirt; c.font = '900 13px sans-serif'; c.fillText('11', 4, -39);
+      c.fillStyle = u.shirt; c.font = '900 13px sans-serif'; c.fillText(u.no, 4, -39);
+      c.fillStyle=gold;c.font='900 5.4px Arial';c.fillText('GOLDEN STATE',0,-54,42);c.fillText('WARRIORS',0,-10,36);
     } else {
-      const ad = u.id === 6;
-      c.fillStyle = ad ? '#142346' : u.text;
-      c.font = (u.id < 2 ? 'italic ' : '') + '900 12px Arial, sans-serif';
-      if (u.id === 1) { c.strokeStyle = white; c.lineWidth = 1.7; c.strokeText(u.name, 0, -43, 45); c.fillStyle = u.trim; }
-      c.fillText(u.name, 0, -43, 45);
-      c.font = '900 26px Impact, Arial, sans-serif';
-      if (u.id < 2 || ad) {
-        c.strokeStyle = ad ? white : u.trim; c.lineWidth = 2.8;
-        c.strokeText(u.no, 0, -24, 32);
+      const ad=u.id===6,laker=[1,15,20].includes(u.id),bulls=[12,22,31].includes(u.id);
+      const outline=ad||bulls||laker&&u.id===20||[5,16,33,32].includes(u.id);
+      const italic=laker||[0,6,14,16,17,19,24,30].includes(u.id);
+      const text=ad?'#102145':laker&&u.id!==20?u.trim:u.id===35?white:u.text;
+      c.fillStyle=text;
+      c.font=(italic?'italic ':'')+'900 '+(bulls?14:12.4)+'px Arial, sans-serif';
+      const label=u.name;
+      c.strokeStyle=outline||laker?white:u.id===18?'#f8a747':u.id===32?'#ff6816':u.trim;
+      if(laker||bulls||u.id===18||u.id===33||u.id===32){
+        c.lineWidth=1.95;c.strokeText(label,0,-43,44)
       }
-      c.fillStyle = u.text; c.fillText(u.no, 0, -24, 32);
+      c.fillText(label,0,-43,44);
+      c.font='900 26px Impact, Arial, sans-serif';
+      if(outline||laker||u.id===18||u.id===32||u.id===34||u.id===12||u.id===15){
+        c.strokeStyle=ad||bulls&&u.id!==22||[16,33,20,5].includes(u.id)?white:[18,32].includes(u.id)?'#ff741a':laker?u.trim:ink;
+        c.lineWidth=u.id===16?1.26:2.36;c.strokeText(u.no,0,-23.5,32)
+      }
+      c.fillStyle=u.text;
+      c.fillText(u.no,0,-23.5,32);
+      if(u.id===37)shape(c,'M-20 -52 H19',null,gold,1.6);
     }
     c.restore();
   }
   function jersey(c, u, flip) {
     const shirt = 'M-13 -76 L-33 -69 Q-37 -51 -28 -36 L-23 -14 L-26 -3 Q-3 4 27 -3 L25 -13 L30 -36 Q37 -56 29 -70 L13 -76Z';
     shape(c, shirt, u.shirt, ink, 3);
+    if (u.id===35)shape(c,'M-29 -55 L1 -62 L31 -55 L29 -36 L1 -43 L-26 -35Z',u.trim);
+    if (u.id===37)shape(c,'M-29 -51 H31 L30 -36 H-27Z',gold);
     if (u.id === 6) {
       shape(c, 'M-31 -68 L-12 -76 L16 -75 L29 -69 L32 -51 L-33 -51Z', u.trim);
       shape(c, 'M-28 -35 L29 -35 L27 -25 L-25 -25Z', '#192245');
@@ -146,7 +211,16 @@
     shape(c, 'M-10 -81 L14 -78 L17 -65 L2 -60 L-9 -69Z', '#2d101bab');
     shape(c, 'M-16 -72 Q-9 -58 6 -54 Q17 -60 20 -71', null, u.trim, 4);
     shape(c, 'M-16 -70 Q-8 -56 6 -52 Q18 -59 21 -70', null, '#ffffffc4', 1.15);
-    c.save(); c.translate(4, 0); lettering(c, u, flip); c.restore();
+    shape(c, 'M-29 -67 Q-32 -52 -27 -40 M-19 -66 L-13 -59 M23 -65 L28 -53 M19 -25 L16 -16 M-13 -22 L-7 -18 L-8 -15',null,'#14132c59',1);
+    shape(c,'M-17 -58 L-13 -51 L-17 -46 M19 -52 L22 -57 L22 -54 M-9 -7 L6 -8 L15 -12 M-21 -12 L-10 -5 M20 -34 L22 -27',null,'#fff8da71',1);
+    c.save(); c.translate(3, 0); lettering(c, u, flip); c.restore();
+    if(u.id!==4){
+     shape(c,'M-22 -5 Q-6 -2 23 -6 L24 -2 Q0 3 -23 -1Z',u.dark?'#fffaff38':'#12132335');
+     shape(c,'M-15 -4 H-7 V-1 H-15Z','#fff5d7b0');
+     shape(c,'M-14 -4 H-10 V-1 H-14Z','#214989');
+     shape(c,'M17 -56 L21 -57 L21 -52 L17 -51Z',white,ink,.67);
+     shape(c,'M19 -56 L21 -57 L21 -52 L19 -52Z','#dc3347');
+    }
   }
   function tattoo(c, id) {
     if (id === 0 || id === 1) {
@@ -157,7 +231,10 @@
     }
   }
   function arm(c, u, awake, shoulder, hand, near) {
-    const elbow = joint(shoulder, hand, 42 + 6 * ease((shoulder[1] - hand[1]) / 25), -1);
+    const elbow = joint(shoulder, hand, (36 + 7 * ease((shoulder[1] - hand[1]) / 44))*u.arms, -1);
+    if(Math.abs(shoulder[0]-hand[0])<18&&hand[1]-shoulder[1]>61){
+      elbow[0]=mix(elbow[0],shoulder[0]-4,.62)
+    }
     if (near) {
       // The elbow comes toward the viewer while the dribble hand moves behind the hip.
       // Interpolate into a foreshortened arm instead of flipping the bend direction.
@@ -165,15 +242,20 @@
       elbow[0] = mix(elbow[0], (shoulder[0] + hand[0]) / 2 - 14, side);
       elbow[1] = mix(elbow[1], (shoulder[1] + hand[1]) / 2 + 4, side);
     }
-    const sleeve = u.id === 1 && (near || awake) ? '#4b217b' : u.id === 3 && near ? '#262434' : null;
+    const sleeve = u.id === 1 && (near || awake) ? '#4b217b' :
+      ([3,12,17,19,27].includes(u.id)&&near||u.id===34&&!near) ? '#242333' :
+      (u.id===32||[16,29,30,35].includes(u.id)&&near) ? white : null;
     link(c, shoulder, elbow, u.width);
-    shape(c, 'M-14 4 Q-15 -11 -4 -13 Q11 -16 14 1 Q16 8 12 16 Q16 24 10 39 Q0 52 -10 40 Q-15 28 -12 21Z', u.skin, ink);
+    shape(c, 'M-13 5 Q-14 -11 -4 -13 Q10 -15 13 1 Q15 8 11 16 Q15 23 9 39 Q0 50 -10 40 Q-14 28 -11 21Z', u.skin, ink,2);
+    shape(c, 'M-11 6 Q-3 12 7 8 L2 14 L10 11 L1 19 L-5 18 L-1 17 L-6 15 L-4 15 Q-11 12 -11 6 M10 19 L5 29 L8 27 L5 38 L-2 42 L6 42 L10 34Z','#29092554');
     shape(c, 'M-12 0 Q-16 15 -5 21 L-9 21 L-4 31 L-8 40 L-12 23Z M5 18 L11 12 L10 23 L6 29 L9 19Z', '#3e11249e');
     shape(c, 'M-11 -4 Q-4 -17 8 -8 Q-2 -8 -7 0Z M2 17 Q10 12 11 4 Q13 15 2 17 M-6 15 L1 18 L-4 16Z', u.shine);
     shape(c, 'M-12 0 Q-8 -12 4 -11 L-5 -8Z', '#fff5bf');
     shape(c, 'M-11 13 Q-9 18 -1 22 M10 24 Q10 28 7 32 M-2 37 Q3 35 4 30', null, '#230e277c', 1.3);
     shape(c, 'M-11 18 Q-14 29 -9 35 L-9 28 L-5 25 L-10 28Z', u.shine);
-    if ([0, 1, 3, 4, 6].includes(u.id)) tattoo(c, u.id);
+    shape(c, 'M-3 -6 L1 -1 M-6 -4 L-1 2 M-7 -2 L-2 4 M-8 0 L-4 5 M-8 3 L-5 7 M0 28 L5 21 M-2 27 L3 20 M-4 26 L0 20',null,'#38143047',.88);
+    shape(c, 'M6 -6 Q11 -3 11 6 M8 24 L9 18 M7 25 L8 19 M-8 24 L-9 29',null,'#fff8dc8a',.84);
+    if ([0,1,3,4,6,16,17,19,23,27,31,34,35,38].includes(u.id)) tattoo(c, u.id);
     if (u.id === 4 || u.id === 6) {
       shape(c, 'M-15 1 Q-12 -14 1 -14 Q16 -13 16 6 L14 20 L-14 20Z', u.id === 6 ? white : u.shirt, ink, 2);
       shape(c, 'M-14 5 L-10 13 L3 16 L-7 12 L-10 0 L-9 11 L3 4 L-5 14 L13 18 L-14 19Z', '#19153168');
@@ -182,31 +264,33 @@
       shape(c, 'M-12 23 L12 23 L10 41 Q0 48 -10 42Z', sleeve, ink, 2);
       shape(c, 'M-11 25 Q0 27 10 25', null, '#ffffff63', 1.2);
     }
+    shape(c,'M-9 -5 Q-3 -11 3 -10 M4 5 L6 0 M6 6 L9 1 M-8 26 L-9 31 M-6 26 L-8 31',null,'#ffefc259',.74);
     if ((u.id === 8 && !near) || u.id === 9) shape(c, 'M-11 31 L11 31 L10 41 Q0 48 -10 42Z', white, ink, 1.8);
     c.restore();
     const elbowColor = sleeve || ((u.id === 8 && !near) || u.id === 9 ? white : u.skin);
-    dot(c, ...elbow, 10 * u.width, elbowColor, ink, 2);
+    dot(c, ...elbow, 9.2 * u.width, elbowColor, ink, 1.65);
     link(c, elbow, hand, u.width);
     const brace = u.id === 8 && !near;
     const color = sleeve || (brace ? white : u.skin);
-    shape(c, 'M-10 0 Q-13 11 -8 22 L-6 40 L7 40 L9 24 Q14 10 10 0', color, ink);
+    shape(c, 'M-9 0 Q-13 11 -8 22 L-6 40 L7 40 L9 24 Q13 10 9 0', color, ink,1.86);
     shape(c, 'M-10 0 Q-6 11 -1 13 L-5 12 L-3 37 L-7 29Z M-9 0 Q1 7 9 0 Q3 11 -9 4Z', '#270f2966');
     shape(c, 'M7 3 Q10 9 8 13 L4 28 L2 14Z', sleeve || brace ? '#fff9ff47' : u.shine);
     shape(c, 'M-9 13 L-4 25 M-6 4 L-1 6 L4 4 M8 18 L3 27', null, '#26133061', 1);
     if (brace) shape(c, 'M-8 16 L9 16 L7 39 L-6 39Z', u.skin, ink, 1.2);
-    if (u.id === 0 || u.id === 6) tattoo(c, 6);
-    if (u.id === 0 || u.id === 5 || u.id === 8) shape(c, 'M-8 29 L9 29 L8 39 L-7 39Z', u.id === 8 ? u.trim : white, ink, 1.5);
+    if (!sleeve&&[0,6,16,23,31,34,35,38].includes(u.id)) tattoo(c, 6);
+    if ([0,5,8,12,14,18,20,21,22,24,25,26,30,36].includes(u.id)) shape(c, 'M-8 29 L9 29 L8 39 L-7 39Z', u.id === 8 ? u.trim : white, ink, 1.5);
     c.restore();
-    dot(c, ...elbow, 8 * u.width, elbowColor);
+    dot(c, ...elbow, 8.5 * u.width, elbowColor);
     c.save(); c.translate(...elbow); c.rotate(Math.atan2(hand[0] - shoulder[0], shoulder[1] - hand[1]));
     shape(c, 'M-9 -4 L-5 3 L3 5 Q-8 5 -9 9Z', '#120a294d');
     shape(c, 'M7 -7 L8 1 L5 6 L5 0Z', '#ffd3aa77');
     c.restore();
   }
-  function palm(c, u, hand, target, open, follow) {
+  function palm(c, u, hand, target, open, follow, relaxed) {
     c.save(); c.translate(...hand);
-    c.rotate(target ? Math.atan2(hand[0] - target[0], target[1] - hand[1]) : follow ? -.83 : hand[1] < -158 ? -2.7 : -1.04);
-    if (target || open) {
+    c.rotate(relaxed ? .14 : target ? Math.atan2(hand[0] - target[0], target[1] - hand[1]) : follow ? -.83 : hand[1] < -158 ? -2.7 : -1.04);
+    c.scale(relaxed?.46:.66,.76);
+    if (target || open || follow) {
       shape(c, 'M-7 -4 L-12 1 L-16 7 Q-17 11 -13 9 L-9 6 L-8 15 Q-5 18 -4 14 L-3 7 L-2 17 Q1 19 2 15 L3 6 L5 15 Q9 18 9 12 L8 5 L12 10 Q15 11 14 6 L8 -2 L5 -5Z', u.skin, ink, 1.8);
       shape(c, 'M-6 -2 L1 -3 L6 1 L-3 3Z M-13 5 L-9 2 L-14 8 M-7 9 L-6 14 L-6 7 M-1 8 L1 14 L0 6 M5 7 L8 14 L7 7', u.shine);
     } else {
@@ -216,285 +300,90 @@
     c.restore();
   }
 
-  function stance(p, frame) {
-    const t = p.phase || 0, swing = frame * .248 + p.id, stride = sin(swing), step = cos(swing);
-    const breath = sin(frame * .105 + p.id), bounce = 1 - Math.abs(cos(swing * .5));
-    // A parabolic bounce keeps the ball off the ground except at contact.
-    const a = { x: 0, y: -87 + 2 * breath, lean: .2 + .025 * breath, tilt: -.06,
-      back: [-49, -13, .08], front: [44, -12, 0],
-      near: [-57, -104 + 34 * bounce], far: [86, -122 + 5 * breath],
-      ball: [-54, -83 + 60 * bounce], roll: swing, layer: 'near' };
-    const pulse = (peak, end) => ease(t / peak) * ease((1 - t) / (1 - end));
-    if (p.pose === 'run') {
-      a.y = -89 + 6 * Math.abs(stride);
-      a.lean = .36;
-      a.back = [-7 + stride * 49, -12 - 36 * Math.max(0, step), .13 + .5 * Math.max(0, step)];
-      a.front = [7 - stride * 49, -12 - 36 * Math.max(0, -step), .13 + .5 * Math.max(0, -step)];
-      a.far = [67 + 40 * stride, -109 - 29 * stride];
-      a.near = [4 - 48 * stride, -97 + 34 * bounce];
-      a.ball = [a.near[0] + 12, -79 + 57 * bounce];
-    } else if (p.pose === 'jab' || p.pose === 'hook') {
-      const hook = p.pose === 'hook', wind = sin(clamp(t / .38) * pi), hit = pulse(.38, .47);
-      const second = p.act?.index === 1, finish = p.act?.index === 3;
-      a.x = 13 * hit - 5 * wind; a.y += 6 * wind;
-      a.lean = .15 + .4 * hit - .24 * wind;
-      a.front = [40 + 21 * hit, -12, 0]; a.back = [-45, -12 - 7 * hit, .38 * hit];
-      a.near = [-53 + 65 * hit - 20 * wind, -111 + (hook ? 24 : -13) * hit];
-      a.far = [76 + (second ? 66 : 58) * hit - 24 * wind, -115 - (finish ? 62 : hook ? 36 : second ? -17 : 14) * hit + (hook ? 39 : -23) * wind];
-      a.ball = [a.far[0] + 18, a.far[1] - (hook ? 8 : 0)]; a.layer = 'far';
-    } else if (p.pose === 'drive' || p.pose === 'evade') {
-      const low = p.pose === 'evade', d = pulse(.27, .74);
-      a.x = 9 * d; a.y += (low ? 29 : 14) * d; a.lean += (low ? .87 : .56) * d;
-      a.tilt -= .18 * d;
-      a.back = [-45 - 29 * d, -12 - 10 * d, .53 * d]; a.front = [40 + 26 * d, -12, 0];
-      a.far = [86 + 48 * d, -110 + (low ? 51 : -11) * d];
-      a.near = [-50 + 66 * d, -110 + (low ? 62 : 27) * d];
-      a.ball = [a.near[0] + 18, a.near[1] + 11];
-    } else if (p.pose === 'shoot' || p.pose === 'block') {
-      const guard = p.pose === 'block', lift = pulse(.25, .78), release = pulse(.44, .75);
-      const fade = !guard && [1, 3, 8, 11].includes(p.id);
-      a.lean -= (fade ? .55 : .18) * lift;
-      a.y += 12 * sin(clamp(t / .27) * pi) - 6 * release;
-      a.tilt -= .15 * release;
-      a.back = [-42 + 10 * lift, -12 - 6 * lift, .35 * lift];
-      a.front = [40 + 8 * lift, -12, -.15 * lift];
-      const follow = guard ? 0 : pulse(.52, .61) * ease((t - .4) / .15);
-      const handX = 54 - (fade ? 21 : 4) * lift + 21 * release;
-      const gather = ease(t / .17) * ease((1 - t) / .2);
-      a.near = [mix(-50, handX - 14, gather), -112 - 56 * lift - 38 * release];
-      a.far = [mix(82, handX + 8, lift) + 22 * follow, -105 - 72 * lift - 26 * release + 44 * follow];
-      if (guard) {
-        a.near = [mix(-48, -40, lift), -110 - 123 * lift];
-        a.far = [85, -113 - 111 * lift];
-      }
-      a.ball = guard || t >= .42 ? null : [a.far[0] - 2, a.far[1] - 8];
-    } else if (p.pose === 'dunk') {
-      const jump = ease(t / .25), slam = ease((t - .44) / .24), land = ease((1 - t) / .26);
-      const air = jump * (1 - slam), down = slam * land;
-      a.lean = .12 - .27 * air + .93 * down;
-      a.y += 10 * air + 27 * down;
-      a.front = [40 + 17 * air + 20 * down, -12 - 28 * air, .42 * air];
-      a.back = [-45 - 20 * air - 6 * down, -12 - 38 * air, .8 * air + .3 * down];
-      a.near = [-55 + 15 * air + 117 * down + 102 * sin(pi * slam), -110 - 111 * air + 67 * down];
-      a.far = [80 + 9 * air + 47 * down, -112 - 24 * air + 32 * down];
-      a.ball = [a.near[0] + 6, a.near[1] - 19 * air + 19 * down];
-    } else if (p.pose === 'hurt' || p.pose === 'down') {
-      const drop = p.pose === 'down';
-      a.ball = null; a.lean = drop ? -.12 : -.52; a.tilt = -.28;
-      a.near = [-87, -72]; a.far = [54, -121];
-      if (drop) { a.back = [-23, -8, .3]; a.front = [21, -8, .3]; a.near = [-21, -53]; }
-    }
-    // Adjust the stance and crossovers by playing style. Every hand target is
-    // localized to the player, so turning around never mirrors the lettering.
-    const id = p.id % 10, stage = p.act?.index || 0;
-    const fade = id === 1 || id === 3 || id === 8;
-    if (p.pose === 'idle') {
-      const guard = [0, -1, -4, -7, 4, 7, -5, 3, 2, -6][id];
-      a.y += guard;
-      a.lean += [.06, .03, -.02, -.07, .045, .13, -.1, .04, 0, -.06][id];
-      a.front[0] += [4, 0, -4, -6, 4, 8, 1, 0, 6, 2][id];
-      a.far[1] += guard + [0, -14, 5, -3, 9, 14, -24, 7, -11, -20][id];
-      a.near[1] += guard * (1 - bounce);
-      a.ball[1] += guard * (1 - bounce);
-      if (id === 5 || id === 4 || id === 1) {
-        // The basketball crosses the body at ground contact.
-        const cross = .5 - .5 * cos(swing * .5);
-        a.ball[0] += cross * 105;
-        a.near[0] = a.ball[0] - 6;
-        a.x = (cross - .5) * 12;
-        a.lean += cross * .06;
-      }
-    }
-    if (p.pose === 'jab' || p.pose === 'hook') {
-      const hit = pulse(.38, .49), load = sin(pi * clamp(t / .35));
-      if (stage === 1) {
-        // A low cross with the near hand on the second touch.
-        a.near = [mix(-44, 104, hit) - 19 * load, -101 + 29 * load - 6 * hit];
-        a.far = [mix(76, 109, hit), -129 - 13 * load];
-        a.layer = 'near'; a.ball = [a.near[0] + 20, a.near[1] + 4];
-        a.lean += .095 * hit;
-      } else if (stage === 2) {
-        a.y += load * 11 - hit * 5;
-        a.far[1] += load * 13 - hit * 6;
-        a.ball = [a.far[0] + 16, a.far[1] - 10];
-        a.front[1] -= 14 * hit; a.front[2] = -.21 * hit;
-      } else if (stage === 3) {
-        // Launch through the legs and lead with a high, forward swing.
-        a.y += 13 * load - 7 * hit;
-        a.back = [-47 - 13 * hit, -12 - 22 * hit, .66 * hit];
-        a.far = [80 + 54 * hit - 17 * load, -100 - 82 * hit + 34 * load];
-        a.ball = [a.far[0] + 16, a.far[1] - 14];
-        a.near = [-49 + 56 * hit, -83 + 17 * hit];
-        a.tilt -= .24 * hit;
-      }
-      a.roll = swing + (stage + 2) * hit;
-    }
-    if (p.pose === 'drive') {
-      const d = pulse(.27, .74), finish = pulse(.52, .62);
-      if (id === 3 || (id === 8 && p.skill === 1)) {
-        // Post up with the ball tucked away from the defender.
-        a.lean -= .43 * d; a.y += 4 * d;
-        a.far = [84 - 15 * d, -106 - 38 * d];
-        a.near = [-52 + 21 * d, -106 + 28 * d];
-        a.ball = [a.near[0] - 19, a.near[1] + 2];
-        a.front = [42 + 14 * d, -12, .06];
-        a.back = [-50 - 8 * d, -12, .08];
-      } else if (id === 4 || id === 5 || id === 1) {
-        const weave = sin((id === 5 ? 4.6 : 3.1) * pi * t);
-        a.lean += weave * .17 * d;
-        a.near = [-50 + (65 + weave * 52) * d, -97 + (49 - 16 * Math.abs(weave)) * d];
-        a.ball = [a.near[0] + 11, a.near[1] + 20 + 6 * d];
-        a.front[1] -= 18 * Math.max(0, weave) * d;
-        a.back[1] -= 17 * Math.max(0, -weave) * d;
-        a.far[1] -= 29 * finish;
-        a.roll += 3 * weave;
-      } else if (id === 8) {
-        const fake = sin(pi * clamp(t / .49));
-        a.lean -= .73 * fake; a.x -= 14 * fake;
-        a.near[1] -= 84 * fake; a.near[0] += 26 * fake;
-        a.ball = [a.near[0] + 18, a.near[1] + 2];
-        a.far[0] -= 65 * fake;
-      } else if (id === 9) {
-        a.far = [92 + 69 * d, -92 - 78 * finish];
-        a.layer = 'far'; a.ball = [a.far[0] + 20, a.far[1] - 7 * d];
-        a.lean -= .15 * d;
-      } else {
-        a.lean += .08 * d;
-        a.far[1] += 34 * d;
-        a.near = [-46 + 104 * d, -106 + 26 * d];
-        a.ball = [a.near[0] + 16, a.near[1] + 10];
-      }
-    }
-    if (p.pose === 'shoot') {
-      const lift = pulse(.3, .77), flick = pulse(.43, .8);
-      if (fade) {
-        a.front[0] += 13 * lift; a.front[1] -= (id === 1 ? 26 : 13) * lift;
-        a.back[0] += 14 * lift; a.back[1] -= 6 * lift;
-        a.front[2] -= .18 * lift;
-      }
-      if (id === 3) {
-        a.far[1] -= 25 * flick; a.near[1] -= 14 * flick;
-        a.far[0] -= 18 * flick;
-        a.lean += .2 * lift;
-      } else if (id === 7 || id === 2) {
-        a.back[0] += 18 * lift; a.front[0] -= 20 * lift;
-        a.back[2] += .13 * lift; a.front[2] += .41 * lift;
-        a.near[0] -= 12 * flick; a.far[1] -= 12 * flick;
-        a.far[0] -= 14 * flick;
-      } else if (id === 5) {
-        a.near = [-48 + lift * 63, -114 + lift * 43];
-        a.far[1] -= 8 * lift;
-        a.front[1] -= 38 * lift; a.back[2] += .21 * lift;
-        a.lean += .21 * lift;
-      }
-      // A fresh gather and wrist snap for every projectile in a volley.
-      const move = Fight.skills[p.id][p.skill];
-      const cursor = t * move.frames;
-      let past = -100, next = Infinity;
-      for (let j = 0; j < move.count; j++) {
-        const fire = Math.round(move.frames * (.42 + j * .37 / Math.max(1, move.count - 1)));
-        if (cursor + .001 < fire) { next = fire; break; }
-        past = fire;
-      }
-      const recoil = Math.sin(pi * clamp((cursor - past + .4) / 4));
-      a.far[0] += recoil * 15; a.far[1] += 13 * recoil;
-      a.near[1] += 16 * recoil;
-      a.layer = 'far'; a.ball = null;
-      if (Number.isFinite(next) && (past === -100 || next - cursor < 3.7)) {
-        const reload = past === -100 ? 0 : ease((next - cursor) / 3.8);
-        a.far[1] += reload * 34; a.far[0] -= reload * 23;
-        a.ball = [a.far[0] + 4, a.far[1] - 13];
-      }
-    }
-    if (p.pose === 'dunk') {
-      const air = ease(t / .25) * (1 - ease((t - .44) / .24));
-      if (id === 4) {
-        // A windmill starts at the hip and loops behind the shoulder.
-        const spin = ease((t - .035) / .42) * pi;
-        const blend = ease(t / .12) * ease((.6 - t) / .15);
-        const wrist = [-35 - 83 * sin(spin), -136 + 87 * cos(spin)];
-        a.near = a.near.map((v, i) => mix(v, wrist[i], blend));
-        a.ball = [mix(a.ball[0], wrist[0] - 18 * sin(spin), blend), mix(a.ball[1], wrist[1] + 18 * cos(spin), blend)];
-        a.roll -= spin * 2.4; a.front[1] -= 12 * air;
-      } else if (id === 9 && p.skill === 0) {
-        // Garnett plants his feet, winds both arms in, then flares them outward.
-        const coil = pulse(.32, .48), flex = pulse(.66, .82);
-        a.lean = .16 + coil * .23 - flex * .33;
-        a.y = -91 + coil * 22; a.x = 0; a.tilt = -.02 - .16 * flex;
-        a.front = [49, -12, 0]; a.back = [-53, -12, 0];
-        a.near = [-42 + 35 * coil - 49 * flex, -79 - 42 * coil - 56 * flex];
-        a.far = [60 - 22 * coil + 43 * flex, -90 - 43 * coil - 48 * flex];
-        a.ball = null;
-      } else if (id === 9 || id === 6) {
-        // Two-hand finishes reach above the backboard.
-        const both = pulse(.25, .72);
-        a.near[0] += 38 * air;
-        a.ball[0] += 47 * air;
-        a.far[0] = mix(a.far[0], a.ball[0] + 19, both);
-        a.far[1] = mix(a.far[1], a.ball[1] + 11, both);
-        a.front[0] -= 19 * air; a.back[0] += 35 * air;
-      } else if (id === 0) {
-        a.lean -= .08 * air;
-        a.front[1] -= 15 * air;
-        a.back[0] -= 8 * air;
-        a.near[0] -= 17 * air; a.ball[0] -= 17 * air;
-        a.far[1] += 18 * air;
-      }
-    }
-    if (p.pose === 'hurt') {
-      const recoil = 1 - ease(t * 1.15);
-      a.lean = -.11 - .54 * recoil; a.tilt = -.28 * recoil;
-      a.y += 5 - 7 * recoil; a.front[1] -= recoil * 12;
-      a.near[1] -= 25 * recoil; a.far[0] -= 19 * recoil;
-    }
-    return a;
-  }
 
-  function draw(c, p, frame, headImage) {
-    const u = uniforms[p.id % 10], flip = p.face === -1 ? -1 : 1;
-    const a = stance(p, frame), awake = p.id >= 10;
-    const locate = (x, y) => [a.x + x * cos(a.lean) - y * sin(a.lean), a.y + y * cos(a.lean) + x * sin(a.lean)];
-    const near = locate(-26 * u.width, -62), far = locate(24 * u.width, -62);
-    c.save(); c.scale(flip * u.height, u.height); c.lineJoin = 'round'; c.lineCap = 'round';
-    if (p.pose === 'down') {
-      const tumble = ease(p.phase * 1.8);
-      c.translate(98 * tumble, -34 * tumble - 17 * sin(tumble * pi));
-      c.rotate(-1.52 * tumble);
-    }
-    leg(c, u, a, false);
-    arm(c, u, awake, far, a.far, false);
-    leg(c, u, a, true);
-    c.save(); c.translate(a.x, a.y); c.scale(u.width, 1);
-    shape(c, 'M-23 -4 Q-26 9 -17 15 L-5 25 L0 25 L8 18 L24 11 L21 -2Z', u.id === 4 ? '#241d44' : u.shirt);
-    shape(c, 'M-21 1 L-5 9 L-10 7 L-4 16 L-1 9 L-2 6 L14 3 L0 11 L20 7 L6 16 L-3 25 L-6 20 L-15 15 L-8 17Z', '#09081d68');
-    shape(c, 'M-21 0 L-7 1 L-16 5 M4 2 L20 0 L10 5Z', '#ffffff5c');
-    c.restore();
-    c.save(); c.translate(a.x, a.y); c.rotate(a.lean); c.scale(u.width, 1);
-    jersey(c, u, flip);
-    c.restore();
-    const raised = p.pose === 'shoot' || p.pose === 'block' || (p.pose === 'dunk' && (u.id === 6 || u.id === 9));
-    if (raised) arm(c, u, awake, near, a.near, true);
-    if (headImage && headImage.width) {
-      const h = 64, w = h * headImage.width / headImage.height;
-      c.save(); c.translate(...locate(3, -71)); c.rotate(a.tilt + .36 * a.lean);
-      c.drawImage(headImage, -w * .36, -h + 4, w, h); c.restore();
-    }
-    if (!raised) arm(c, u, awake, near, a.near, true);
-    if (a.ball) {
-      // Dribble contacts flatten briefly on the court.
-      const squash = clamp((a.ball[1] + 28) * .02);
-      c.save(); c.translate(...a.ball); c.scale(1 + squash, 1 - squash);
-      ball(c, 0, 0, 22, a.roll); c.restore();
-    }
-    const open = p.pose !== 'hurt' && p.pose !== 'down';
-    palm(c, u, a.far, a.layer === 'far' ? a.ball : null, open);
-    palm(c, u, a.near, a.layer === 'near' ? a.ball : null, open, p.pose === 'shoot' && p.phase >= .42);
-    c.restore();
+  // The torso is independent from the shoulders. Bake its stitches and lettering
+  // once per direction, so a quick turn never mirrors a number or redraws text.
+  const shirts=new Map();
+  function shirtSprite(u,flip){
+    const key=u.id*2+(flip===-1?1:0);
+    if(shirts.has(key))return shirts.get(key);
+    const card=document.createElement('canvas');
+    const f=4;
+    card.width=88*f;card.height=100*f;
+    const ctx=card.getContext('2d');
+    ctx.scale(f,f);ctx.translate(44,91);
+    ctx.lineJoin='round';ctx.lineCap='round';
+    jersey(ctx,u,flip);
+    const fabric=ctx.createLinearGradient(-30,0,30,0);
+    fabric.addColorStop(0,'#07081570');fabric.addColorStop(.32,'#00000004');
+    fabric.addColorStop(.68,'#ffedce1c');fabric.addColorStop(1,'#15113366');
+    ctx.globalCompositeOperation='source-atop';ctx.fillStyle=fabric;
+    ctx.fillRect(-40,-82,80,90);
+    ctx.fillStyle=u.dark?'#e0e7ff23':'#4d426123';
+    for(let k=0;k<24;k++)for(let j=-8;j<9;j++)ctx.fillRect(2.6*j+(k%2)*1.2,-62+2.28*k,.65,.6);
+    shirts.set(key,card);return card
   }
-  function anchor(p,frame) {
-    const a = stance(p, frame), h = uniforms[p.id % 10].height;
-    if (!a.ball) return null;
-    return {x:p.x + p.face * a.ball[0] * h,y:p.y - p.z + a.ball[1] * h};
+  // At rest the crown is exactly cm units above the sole. Head size varies
+  // much less than height, so taller players gain most of their length below it.
+  const headSize=u=>34.2/Math.pow(u.height,.54);
+  function standing(p){
+    const u=uniforms[p.id],h=198-(71*.909+headSize(u)-3);
+    return {hip:[0,h],lean:0,yaw:0,tilt:0,back:[-20,11,0],front:[19,11,0],
+     near:[-34,90],far:[34,90],ball:null,hand:-1,roll:0,open:1,follow:0,hang:0,relaxed:true}
   }
-  window.Athletes = {draw, ball, anchor};
+  function physical(p,a){
+    const u=uniforms[p.id];
+    const turn=Math.cos(a.yaw*.94);
+    const body=u.body*(.98-.19*(1-turn));
+    const trunk=.909;
+    const locate=(x,y)=>[a.hip[0]+x*cos(a.lean)-y*sin(a.lean),-a.hip[1]+y*cos(a.lean)+x*sin(a.lean)];
+    const near=locate(-24*body+12*a.yaw,-62*trunk),far=locate(23*body-6*a.yaw,-62*trunk);
+    const flip=p.face===-1?-1:1, h=headSize(u);
+    const head=locate(3+2*a.yaw,-71*trunk);
+    const xy=v=>[v[0],-v[1]];
+    return {u,body,trunk,relaxed:a.relaxed,flip,h,head,near,far,back:[...xy(a.back),a.back[2]],front:[...xy(a.front),a.front[2]],
+     x:a.hip[0],y:-a.hip[1],l:xy(a.near),r:xy(a.far),ball:a.ball?xy(a.ball):null}
+  }
+  function draw(c,p,frame,headImage,carry=false,custom=null){
+    const a=custom||Motion.sample(p,carry,frame);
+    const v=physical(p,a),{u,flip,body,near,far,h,head,l,r,ball:held}=v;
+    const awake=!!Players[p.id].mask;
+    c.save();c.scale(flip*u.height,u.height);
+    c.lineJoin='round';c.lineCap='round';
+    const farTarget=held&&Math.hypot(r[0]-held[0],r[1]-held[1])<24?held:null;
+    const nearTarget=held&&Math.hypot(l[0]-held[0],l[1]-held[1])<24?held:null;
+    leg(c,u,v,false);
+    arm(c,u,awake,far,r,false);
+    if(!farTarget)palm(c,u,r,null,a.open||r[1]<-178,0,a.relaxed);
+    leg(c,u,v,true);
+    c.save();c.translate(v.x,v.y);c.scale(u.width,1);
+    shape(c,'M-23 -4 Q-26 9 -17 15 L-5 25 L0 25 L8 18 L24 11 L21 -2Z',u.id===4?'#241d44':u.shirt);
+    shape(c,'M-21 1 L-5 9 L-10 7 L-4 16 L-1 9 L-2 6 L14 3 L0 11 L20 7 L6 16 L-3 25 L-6 20 L-15 15 L-8 17Z','#09081d68');
+    shape(c,'M-21 0 L-7 1 L-16 5 M4 2 L20 0 L10 5Z','#ffffff5c');
+    shape(c,'M-24 -2 Q-5 1 24 -3 L22 4 Q0 8 -23 4Z',u.id===4?'#241d44':u.trim,ink,1.4);
+    shape(c,'M-15 1 Q4 3 19 0 M1 1 L3 9 M4 2 L7 7',null,'#fff8e297',1.13);
+    c.restore();
+    c.save();c.translate(v.x,v.y);c.rotate(a.lean);c.scale(body,v.trunk);
+    c.drawImage(shirtSprite(u,flip),-44,-91,88,100);
+    c.restore();
+    const raised=l[1]<-178||a.follow||a.hang;
+    if(raised)arm(c,u,awake,near,l,true);
+    if(headImage&&headImage.width){
+      const w=h*headImage.width/headImage.height;
+      c.save();c.translate(...head);c.rotate(a.tilt+.36*a.lean);
+      c.drawImage(headImage,-w*.374,-h+3,w,h);
+      c.restore()
+    }
+    if(!raised)arm(c,u,awake,near,l,true);
+    if(held){
+      const squash=clamp((18/u.height+held[1])*.031);
+      c.save();c.translate(...held);c.scale(1+squash,1-squash);
+      ball(c,0,0,Court.ball/u.height,a.roll);c.restore()
+    }
+    if(farTarget)palm(c,u,r,farTarget,true);
+    palm(c,u,l,nearTarget,a.open||carry||l[1]<-176,a.follow,a.relaxed);
+    c.restore();
+    return a
+  }
+  globalThis.Athletes=Object.freeze({draw,ball,physical,uniforms,shirtSprite,standing});
 })();

@@ -1,0 +1,550 @@
+'use strict';
+const lobby=$('#lobby'),game=$('#game'),modal=$('#modal'),sheet=$('#sheet'),notice=$('#notice');
+let choices=[0,1], editSide=0, difficulty=0, muted=false, toastTimer;
+
+let series=[0,0];
+let conn=null, seat=0, linked=false, code='', ready=[false,false], cpuPick=1, session=0;
+let playing=false, paused=false, ended=false, state=null, countdown=0;
+const sound=(k,three=false)=>window.Sfx?.play(k,three);
+document.addEventListener('pointerdown',()=>window.Sfx?.unlock(),{capture:true});
+document.addEventListener('keydown',()=>window.Sfx?.unlock(),{capture:true});
+function toast(msg){
+ clearTimeout(toastTimer);notice.textContent=msg;notice.classList.add('show');
+ toastTimer=setTimeout(()=>notice.classList.remove('show'),2300);
+}
+function wire(sel,fn){$(sel).onclick=fn}
+function hide(){stopPreview();modal.close()}
+function popup(title,html,exit=hide){
+ stopPreview();
+ sheet.innerHTML='<h2>'+title+'</h2>'+ (exit?'<button class="x" aria-label="关闭">'+icon('close')+'</button>':'')+html;
+ if(exit)wire('.x',exit);
+ modal.oncancel=e=>{e.preventDefault();if(exit)exit()};
+ if(!modal.open)modal.showModal();
+ modal.scrollTop=0;
+}
+
+const rateNames=[['three','三分'],['mid','中投'],['finish','终结'],['dunk','扣篮'],['block','盖帽'],['board','篮板'],['steal','抢断'],['handle','控球'],['pace','速度']];
+const spots=['弧顶三分','侧翼中投','篮下扣篮','近筐上篮','底角三分','超远三分'];
+const infoOf=p=>p.team+(p.no!==''?' · '+p.no+' 号':'')+'　'+p.cm+' cm';
+let drawing=0;
+function stopPreview(){if(drawing)cancelAnimationFrame(drawing);drawing=0}
+function preview(id){
+ const p=roster[id],canvas=$('#model'),ctx=canvas.getContext('2d');
+ const startTime=performance.now();
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const w=canvas.width=462,h=canvas.height=668;
+ const s=Hoops.create(id,0,{mode:'gym',gym:{spot:2}});
+ const frame=now=>{
+  if(!modal.open||!canvas.isConnected)return;
+  const t=reduced?0:(now-startTime)*.06;
+  const a=s.p[0];a.drib=(t/28+.04)%1;
+  ctx.clearRect(0,0,w,h);
+  ctx.save();ctx.translate(230,575);ctx.scale(2.05,2.05);
+  ctx.fillStyle='#03091b99';ctx.beginPath();ctx.ellipse(0,1,78,12,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle=p.color;ctx.lineWidth=1.6;ctx.stroke();
+  Athletes.draw(ctx,a,t,faceAt(id),true);ctx.restore();
+  drawing=requestAnimationFrame(frame)
+ };
+ drawing=requestAnimationFrame(frame)
+}
+function comparePlayers(side){
+ const pair=choices.map(id=>roster[id]);
+ const back=()=>moves(choices[side],side);
+ const delta=Math.abs(pair[0].cm-pair[1].cm);
+ const title=delta?'身高相差 '+delta+' 厘米':'两人身高相同';
+ popup(title,'<canvas id="scale" aria-label="'+pair.map(p=>p.name+p.cm+'厘米').join('，')+'"></canvas>'+
+  '<div class="buttons"><button id="backCompare" class="secondary">返回资料</button>'+
+  '<button id="stance" class="primary">看运球姿势</button></div>',back);
+ wire('#backCompare',back);
+ const canvas=$('#scale'),ctx=canvas.getContext('2d');
+ const w=620,h=291,ground=247;
+ canvas.width=w*3;canvas.height=h*3;
+ ctx.scale(3,3);ctx.textAlign='center';ctx.textBaseline='middle';
+ const s=Hoops.create(pair[0].id,pair[1].id);
+ let live=false;
+ const draw=now=>{
+  if(!modal.open||!canvas.isConnected)return;
+  ctx.clearRect(0,0,w,h);
+  const f=now*.06;
+  ctx.lineWidth=1;
+  for(let cm=0;cm<=240;cm+=10){
+   const y=ground-cm;
+   ctx.fillStyle=cm%20?'#ffffff08':'#c4d6ff23';
+   ctx.fillRect(14,y,w-28,.7);
+   if(cm>0&&cm%20===0){
+    ctx.fillStyle='#252538';ctx.fillRect(w*.5-19,y-6,38,12);
+    ctx.font='bold 11px Arial';ctx.fillStyle='#bbc4dd';ctx.fillText(cm,w*.5,y)
+   }
+  }
+  for(let i=0;i<2;i++){
+   const a=pair[i],p=s.p[i],x=i?465:155,groundLine=ground-a.cm,tint=i?'#c99aff':'#ff9064';
+   p.drib=((f+i*7)/29)%1;
+   ctx.fillStyle=tint;ctx.fillRect(i?340:39,groundLine,241,1.35);
+   ctx.fillStyle='#100e1dda';ctx.beginPath();ctx.ellipse(x,ground,77,6,0,0,Math.PI*2);ctx.fill();
+   ctx.save();ctx.translate(x,ground);
+   Athletes.draw(ctx,p,f,faceAt(p.id),live,live?null:Athletes.standing(p));
+   ctx.restore();
+   ctx.fillStyle=tint;ctx.font='italic 900 24px Arial';ctx.fillText(a.cm,i?545:74,groundLine+17);
+   ctx.font='bold 12px Arial';ctx.fillText('cm',i?546:74,groundLine+35);
+   ctx.fillStyle='#fff8e6';ctx.font='900 16px Microsoft YaHei, sans-serif';ctx.fillText(a.title,x,ground+20,245);
+   ctx.fillStyle='#cfd6f0';ctx.font='bold 11px Microsoft YaHei, sans-serif';ctx.fillText(a.role+'  ·  '+a.kg+' kg',x,ground+36)
+  }
+  if(live)drawing=requestAnimationFrame(draw)
+ };
+ const update=()=>{if(!canvas.isConnected)return;stopPreview();draw(performance.now())};
+ for(const a of pair)faceAt(a.id).decode().then(update).catch(()=>{});
+ update();
+ wire('#stance',()=>{live=!live;$('#stance').textContent=live?'看直立身高':'看运球姿势';update()})
+}
+function moves(id,side=editSide){
+ const p=roster[id];
+ const stat=rateNames.map(([key,name])=>'<div><label>'+name+'</label><i style="--rating:'+p[key]+'%"></i><b>'+p[key]+'</b></div>').join('');
+ const crest='<i class="heatMark '+(id>=12?'extra':'')+'" style="--pos:'+heatPosition(id)+'"></i>';
+ const skill=(tag,label,desc,cd)=>'<div class="ability"><span>'+tag+'</span><div>'+(tag==='热手'?crest:'')+'<b>'+label+'</b>'+(cd?'<small>'+cd+' 秒</small>':'')+'<p>'+desc+'</p></div></div>';
+ const practice=!linked?'<button id="tryPlayer" class="primary">用他练习</button>':'';
+ popup(p.full+(p.mask?' · '+p.mask:''),'<div class="bio" style="--team:'+p.color+'">'+
+  '<div class="playerModel"><b>'+p.role+'</b><canvas id="model"></canvas><div>'+infoOf(p)+'</div></div>'+
+  '<div class="insight"><div class="ratings">'+stat+'</div>'+
+  skill('天赋',p.passive,p.tip)+skill('进攻',p.off.label,p.off.description,p.off.cd)+
+  skill('防守',p.def.label,p.def.description,p.def.cd)+skill('热手',p.heat.label,p.heat.description,9)+'</div></div>'+
+  '<div class="buttons"><button class="secondary" id="backBio">返回选人</button><button class="secondary" id="compare">身高对比</button>'+practice+'</div>');
+ wire('#backBio',hide);wire('#compare',()=>comparePlayers(side));
+ if(!linked)wire('#tryPlayer',()=>{
+  if(choices[0]!==id)choices=[id,choices[0]];
+  editSide=0;difficulty=3;
+  gymOptions.spot=Signatures.slams[p.off.style]?2:([14,20,24,31,34].includes(id)?3:p.three>=91?0:1);
+  gymOptions.partner=0;hide();landscape();start()
+ });
+ preview(id)
+}
+function explain(){
+ const tips=[
+  ['控球','左手摇杆移动，右手按住投篮，白线进入绿区后松手。轻点也会自动投，空位更准。'],
+  ['进攻','变向拉开空间。起跳前按变向可收球虚晃。冲筐会向篮下突破，距离足够时自动扣篮或上篮。'],
+  ['防守','按住盯防跟紧对手，低位运球时抢断。对手收球后起跳盖帽，太早会被晃开。'],
+  ['争板','球弹框后按住卡板接近落点，点篮板起跳摘球。进攻方在篮下点补扣，抢到就直接攻框。'],
+  ['招牌','招牌键随球权切换攻防技能，两侧冷却独立。跳投类技能也可按住精投。能量满时按热手强化 9 秒。'],
+  ['规则','弧外 3 分，弧内 2 分，14 秒进攻。先得 11 分或 90 秒结束时领先的一方获胜。平分时加赛一球。']
+ ];
+ popup('操作指南','<div id="guide">'+tips.map(([n,t])=>'<div><b>'+n+'</b><p>'+t+'</p></div>').join('')+'</div>'+
+  '<p class="keys">WASD / 方向键 移动　J / 空格 投篮或起跳　K 变向或盯防　U 冲筐或抢断　I 招牌　O 热手</p>'+
+  '<div class="buttons">'+(!linked?'<button id="tryNow" class="primary">去练习场</button>':'')+'<button id="ok" class="secondary">知道了</button></div>');
+ wire('#ok',hide);if(!linked)wire('#tryNow',()=>{hide();difficulty=3;landscape();start()})
+}
+function changeMap(id,send=false){
+ if(!Number.isInteger(id)||!stages[id])return;
+ stage=id;
+ const file=mediaUrl('c'+stage);
+ $('#mapPick img').src=file;
+ $('#mapPick span').textContent=stages[stage];
+ getStage(id);
+ $('.scene').style.backgroundImage='url("'+getStage(id).getAttribute('src')+'")';
+ if(send&&linked&&!seat)conn.send({t:'map',stage})
+}
+function maps(){
+ if(linked&&seat)return toast('球场由房主选择');
+ if(ready[seat])return toast('请先取消准备');
+ popup('选择球场','<div id="maps">'+stages.map((name,i)=>'<button class="mapCard '+(stage===i?'chosen':'')+'" data-stage="'+i+'"><img alt="" src="'+mediaUrl('c'+i)+'"><b>'+name+'</b></button>').join('')+'</div>'+
+ '<button id="randomMap" class="secondary">'+icon('shuffle')+'随机球场</button>');
+ const set=id=>{changeMap(id,true);sound('select');hide()};
+ document.querySelectorAll('.mapCard').forEach((b,i)=>b.onclick=()=>set(i));
+ wire('#randomMap',()=>set((stage+1+Math.floor(Math.random()*(stages.length-1)))%stages.length))
+}
+wire('#mapPick',maps);
+
+const groups=[
+ ['全部',p=>true],
+ ['射手',p=>p.three>=90],
+ ['后卫',p=>[1,2,5,7,11,12,13,16,17,19,20,28,29,30,31,32,33,34,38].includes(p.id)],
+ ['锋线',p=>[0,4,8,10,12,17,18,21,22,23,26,27,35,36,38].includes(p.id)],
+ ['内线',p=>[3,6,9,14,15,23,24,25,26,36,37].includes(p.id)],
+ ['觉醒',p=>p.mask]
+];
+let page=0,filter=0;
+const pageSize=10;
+const pool=()=>roster.filter(groups[filter][1]);
+const pages=()=>Math.ceil(pool().length/pageSize);
+function focusPlayer(){
+ if(!groups[filter][1](roster[choices[editSide]]))filter=0;
+ page=Math.floor(pool().findIndex(p=>p.id===choices[editSide])/pageSize);
+ if(page<0)page=0
+}
+function cards(){
+ const tags=linked?['1P','2P']:['1P','CPU'];
+ const rows=pool(),n=pages();
+ page=Math.max(0,Math.min(n-1,page));
+ $('#categories').innerHTML=groups.map(([g],i)=>'<button aria-pressed="'+(filter===i)+'">'+g+'</button>').join('')+
+  '<small>'+(page+1)+' / '+n+'</small>';
+ document.querySelectorAll('#categories button').forEach((el,i)=>el.onclick=()=>{filter=i;page=0;cards();sound('tap')});
+ $('#roster').innerHTML=rows.slice(page*pageSize,page*pageSize+pageSize).map(p=>{
+  const a=choices[0]===p.id,b=choices[1]===p.id;
+  const name=({3:'阿德',5:'亚历山大',14:'姚明',17:'麦迪',24:'大梦',26:'诺维茨基',32:'威少'})[p.id]||p.name;
+  const mark=a?'<i>1P</i>':'';
+  return '<button data-id="'+p.id+'" aria-label="'+p.title+'" aria-pressed="'+(choices[editSide]===p.id)+'" class="pick '+(a||b?'active ':'')+
+    (a&&b?'mirror ':'')+(p.mask?'special':'')+'" style="--glow:'+(a?'#ff542e':'#a46aff')+'">'+
+    '<span class="crop"><img src="'+mediaUrl('h'+p.id)+'" alt=""><b>'+name+'</b></span>'+
+    (p.mask?'<span class="awake">觉醒</span>':'')+mark+(b?'<i class="com" style="--glow:#9750ef">'+tags[1]+'</i>':'')+'</button>'
+ }).join('');
+ document.querySelectorAll('.pick').forEach(el=>el.onclick=()=>{
+  if(performance.now()<ignorePress)return;
+  const id=+el.dataset.id;
+  if(id===choices[editSide])moves(id);
+  else select(id)
+ });
+ $('#prev').disabled=$('#next').disabled=n===1
+}
+let swipeStart=null,ignorePress=0;
+function pageBy(d){
+ page=(page+pages()+d)%pages();cards();sound('tap')
+}
+wire('#prev',()=>pageBy(-1));wire('#next',()=>pageBy(1));
+$('#roster').addEventListener('pointerdown',e=>{
+ swipeStart={id:e.pointerId,axis:matchMedia('(orientation:portrait)').matches?'clientY':'clientX'};
+ swipeStart.x=e[swipeStart.axis]
+});
+window.addEventListener('pointerup',e=>{
+ if(!swipeStart||swipeStart.id!==e.pointerId)return;
+ const d=e[swipeStart.axis]-swipeStart.x;swipeStart=null;
+ if(Math.abs(d)>44){ignorePress=performance.now()+320;pageBy(d<0?1:-1)}
+});
+window.addEventListener('pointercancel',()=>swipeStart=null);
+function refresh(){
+ choices.forEach(faceAt);
+ const tags=linked?['1P','2P']:['1P','CPU'];
+ $('#heroes').innerHTML=choices.map((id,i)=>{
+  const {sprite,flip}=matchupArt(id,i);
+  return '<div class="star '+(i?'right':'')+'" style="--flip:'+flip+'"><img src="'+sprite.getAttribute('src')+'" alt=""></div>'
+ }).join('');
+ $('#plates').innerHTML=choices.map((id,i)=>{
+  const p=roster[id];return '<div class="plate '+(i?'right':'')+'"><button class="identity" aria-label="选择'+tags[i]+'球员"><i>'+tags[i]+'</i><b>'+p.name+'</b></button>'+
+  '<div class="ename"><strong>'+(p.no!==''?'#'+p.no:p.team)+'</strong>'+p.en+'</div>'+
+  '<button class="moves" aria-label="'+p.title+'技能">'+icon('bolt')+(p.mask?'觉醒 · ':'')+p.off.label+'　›</button></div>';
+ }).join('');
+ document.querySelectorAll('.plate').forEach((el,i)=>{
+  el.querySelector('.identity').onclick=()=>chooseSide(i);
+  el.querySelector('.moves').onclick=()=>moves(choices[i],i);
+ });
+ cards();
+ $('#shootout').hidden=linked;
+ $('#mine').classList.toggle('on',!editSide);$('#rival').classList.toggle('on',!!editSide);
+ $('#mine').textContent=linked?(seat?'房主':'我方 1P'):'我方';
+ $('#rival').textContent=linked?(seat?'我方 2P':'好友'):'对手';
+ $('#level span').textContent=modes[difficulty][0];
+ $('#level').hidden=linked;
+ $('.actions').classList.toggle('linked',linked);
+ $('#play').innerHTML=icon('play')+(linked?(ready[seat]?'取消准备':'准备开球'):training()?'进入练习':'单人开球');
+ $('#online').innerHTML=icon(linked?'close':'duo')+(linked?'退出房间':'好友联机');
+ if(offer)$('#play').textContent='正在同步…';
+ if(linked)$('#roomFlag').textContent=(session?scoreline():code)+'　'+(ready[1-seat]?'对手已准备':'等待对手准备');
+ $('#roomFlag').hidden=!linked
+}
+function chooseSide(side){
+ if(linked&&side!==seat)return toast('好友自行选人');
+ editSide=side;focusPlayer();sound('tap');refresh()
+}
+function select(id){
+ if(ready[seat])return toast('请先取消准备');
+ if(!linked&&choices[1-editSide]===id)choices[1-editSide]=choices[editSide];
+ choices[editSide]=id;sound('select');refresh();
+ document.querySelectorAll('.star')[editSide].classList.add('next');
+ if(linked)conn.send({t:'pick',id})
+}
+wire('#help',explain);
+wire('#full',async()=>{
+ try{
+  if(document.fullscreenElement){screen.orientation?.unlock?.();await document.exitFullscreen()}
+  else if(document.documentElement.requestFullscreen){
+   await document.documentElement.requestFullscreen();
+   if(navigator.maxTouchPoints)await screen.orientation?.lock?.('landscape').catch(()=>{});
+  }
+  else toast('请使用浏览器菜单进入全屏')
+ }catch{toast('当前浏览器不允许全屏')}
+});
+
+const joystick=$('#joystick');
+const prefs={music:true,track:-1,musicVolume:47,fxVolume:84,haptic:false,pad:0,sensitivity:1,detail:'auto',assist:true};
+const padSizes=['标准','大','小'];
+const canBuzz=typeof navigator.vibrate==='function'&&navigator.maxTouchPoints>0;
+try{
+ const saved=JSON.parse(localStorage.getItem('rim-rush-settings')||'{}');
+ muted=saved.muted===true;prefs.music=saved.music!==false;prefs.haptic=canBuzz&&saved.haptic===true;
+
+  if(Number.isInteger(saved.track)&&Deck.tracks[saved.track])prefs.track=saved.track;
+  for(const k of ['musicVolume','fxVolume']){
+   if(Number.isInteger(saved[k])&&saved[k]>=0&&saved[k]<=100)prefs[k]=saved[k]
+  }
+  if([.8,1,1.25].includes(saved.sensitivity))prefs.sensitivity=saved.sensitivity;
+  if(['auto','economy','high'].includes(saved.detail))prefs.detail=saved.detail;
+  if(saved.assist===false)prefs.assist=false;
+ if([1,2].includes(saved.pad))prefs.pad=saved.pad
+}catch{}
+game.dataset.pad=String(prefs.pad);
+function remember(){
+ try{localStorage.setItem('rim-rush-settings',JSON.stringify({...prefs,track:prefs.track===-2?-1:prefs.track,muted}))}catch{}
+}
+function setMute(value){
+ muted=value;window.Sfx?.mute(muted);
+ $('#sound').innerHTML=icon(muted?'mute':'sound');
+ $('#sound').setAttribute('aria-pressed',String(!muted));
+ Deck.onchange?.();
+ remember()
+}
+if(muted)setMute(true);
+wire('#sound',()=>{setMute(!muted);sound('tap')});
+let nextPulse=0;
+function pulse(duration){
+ if(!prefs.haptic||document.hidden||performance.now()<nextPulse)return;
+ nextPulse=performance.now()+75;
+ try{navigator.vibrate(duration)}catch{}
+}
+
+Renderer.tune(prefs.detail);
+function settingsRow(){
+ return '<div id="feedback"><button id="allSound"></button><button id="bgm"></button><button id="tunes">选曲 / 音量</button>'+
+  (canBuzz?'<button id="buzz"></button>':'')+
+  '<button id="padSize"></button><button id="joystickSpeed"></button><button id="quality"></button><button id="helpTip"></button></div>'
+}
+function feedbackMenu(){
+ const update=(key,label,on)=>{
+  const b=$(key);
+  b.textContent=label+'　'+(on?'开':'关');b.setAttribute('aria-pressed',String(on))
+ };
+ function sync(){
+  update('#allSound','声音',!muted);update('#bgm','音乐',prefs.music&&!muted);
+  if(canBuzz)update('#buzz','震感',prefs.haptic);
+
+   update('#helpTip','提示',prefs.assist);
+   $('#joystickSpeed').textContent='摇杆 '+(prefs.sensitivity===1?'标准':prefs.sensitivity>1?'灵敏':'细腻');
+   $('#quality').textContent='画质 '+({auto:'自动',economy:'流畅',high:'高清'})[prefs.detail];
+  if($('#padSize')){
+   const v=padSizes[prefs.pad];
+   $('#padSize').textContent='按键 '+v;
+   $('#padSize').setAttribute('aria-label','当前按键尺寸'+v+'，点按切换尺寸')
+  }
+ }
+ wire('#allSound',()=>{setMute(!muted);sync();sound('tap')});
+ wire('#bgm',()=>{prefs.music=muted||!prefs.music;if(prefs.music&&muted)setMute(false);remember();sync();Deck.onchange?.();sound('tap')});
+ wire('#tunes',()=>musicMenu(()=>{
+  hide();
+  if(playing&&!ended)pauseMenu();else if(!playing)settingsMenu()
+ }));
+ if($('#padSize'))wire('#padSize',()=>{
+  prefs.pad=(prefs.pad+1)%padSizes.length;
+  game.dataset.pad=String(prefs.pad);
+  remember();sync();sound('tap')
+ });
+ if(canBuzz)wire('#buzz',()=>{prefs.haptic=!prefs.haptic;remember();sync();pulse(32)});
+
+ wire('#quality',()=>{prefs.detail=({auto:'economy',economy:'high',high:'auto'})[prefs.detail];Renderer.tune(prefs.detail);remember();sync()});
+ wire('#joystickSpeed',()=>{prefs.sensitivity=prefs.sensitivity===1?1.25:prefs.sensitivity>1?.8:1;remember();sync()});
+ wire('#helpTip',()=>{prefs.assist=!prefs.assist;remember();sync()});
+ sync()
+}
+let offlineNote=window.rimArt?'单文件版':Rooms.lan?'局域网版':'本地预览';
+function settingsMenu(){
+ popup('游戏设置',settingsRow()+'<p>左侧空白处也能拉出摇杆。自动画质不改变操作和判定速度。<br>v2.0　·　<span id="offlineNote">'+offlineNote+'</span></p><button class="primary" id="doneSettings">完成</button>');
+ feedbackMenu();wire('#doneSettings',hide)
+}
+wire('#settings',settingsMenu);
+wire('#mine',()=>chooseSide(0));wire('#rival',()=>chooseSide(1));
+wire('#random',()=>{
+ const ids=pool().filter(p=>p.id!==choices[editSide]);
+ if(!ids.length)return;
+ const id=ids[Math.floor(Math.random()*ids.length)].id;
+ select(id);focusPlayer();cards()
+});
+const modes=[
+ ['入门','对手反应较慢，适合熟悉投篮时机。'],
+ ['标准','对手会盯防、抢篮板和使用招牌动作。'],
+ ['高手','对手会逼抢和追帽，注意变向和假动作。'],
+ ['练习场','不限时，换点位练投篮、扣篮或盖帽。']
+];
+const training=()=>!linked&&difficulty===3;
+const gymOptions={spot:0,partner:0,free:false};
+function levelMenu(){
+ popup('单人模式','<div class="modes">'+modes.map(([name,hint],i)=>
+  '<button data-level="'+i+'" aria-pressed="'+(difficulty===i)+'"><b>'+name+'</b><span>'+hint+'</span></button>').join('')+'</div>');
+ document.querySelectorAll('.modes button').forEach((b,i)=>b.onclick=()=>{
+  difficulty=i;hide();sound('select');refresh()
+ })
+}
+wire('#level',levelMenu);
+function landscape(){
+ if(!navigator.maxTouchPoints||!document.fullscreenEnabled||document.fullscreenElement)return;
+ document.documentElement.requestFullscreen({navigationUI:'hide'}).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});
+}
+wire('#play',()=>{landscape();if(linked)toggleReady();else start()});
+
+wire('#shootout',()=>{landscape();start('rack')});
+wire('#online',()=>{if(linked)leaveRoom();else roomMenu()});
+function drawCode(box,link,label){
+ const qr=qrcode(0,'M');qr.addData(link);qr.make();
+ box.hidden=false;
+ box.innerHTML=qr.createSvgTag({cellSize:5,margin:20,scalable:true})+'<b></b>';
+ box.querySelector('b').textContent=label
+}
+function phoneWelcome(){
+ const base=new URL('.',location.href).href;
+ popup('手机扫码开玩','<div id="phones"><div class="column">'+
+  '<p><strong>两部手机对战</strong><br>两台手机和电脑连同一个 Wi-Fi，扫右侧二维码进入游戏。</p>'+
+  '<p>点「好友联机」。一人建房，另一人输房间号。双方点准备后开球。</p>'+
+  '<div id="wifiAddress"></div>'+
+  '<button class="primary" id="wifiHost">电脑当房主</button>'+
+  '<button class="secondary" id="wifiHere">进入选人页</button></div>'+
+  '<div id="inviteQR"></div></div>');
+ $('#wifiAddress').textContent=base;
+ drawCode($('#inviteQR'),base,'请保持启动窗口打开');
+ wire('#wifiHost',()=>connect(''));wire('#wifiHere',hide)
+}
+function roomMenu(initial='',msg=''){
+ const touch=navigator.maxTouchPoints>0;
+ const numberPad=touch?'<div id="digits" aria-label="房间号键盘">'+
+   ['1','2','3','4','5','6','7','8','9','清空','0','退格'].map(k=>'<button type="button">'+k+'</button>').join('')+'</div>':'';
+ popup(Rooms.lan?'同一 Wi-Fi 联机':'好友联机','<div id="roomForm"><div class="column"><p id="hint"></p>'+
+  '<button class="primary" id="create">创建房间</button><label for="number">已有房间号</label>'+
+  '<input id="number" aria-label="六位房间号" inputmode="'+(touch?'none':'numeric')+'" maxlength="6" placeholder="输入 6 位房间号" autocomplete="off">'+
+  '<button class="secondary" id="join">加入房间</button></div>'+numberPad+'</div>');
+ const field=$('#number');
+ const hint=Rooms.lan?'两台设备打开同一个局域网网址后，分享房间号或扫码加入。':
+  location.protocol==='file:'?'两人打开游戏文件并连接网络，用 6 位房间号加入。':'建房后可扫码或分享邀请链接。双方选好球员后点准备。';
+ $('#hint').textContent=msg||(initial?'收到房间邀请，点击「加入房间」即可进入。':hint);
+ field.value=initial;
+ const show=()=>$('#join').classList.toggle('ready',field.value.length===6);
+ field.oninput=()=>{field.value=field.value.replace(/\D/g,'').slice(0,6);show()};
+ field.onpaste=e=>{
+  const n=e.clipboardData?.getData('text')?.trim().match(/(?:^|#room=)(\d{6})$/);
+  if(n){e.preventDefault();field.value=n[1];show()}
+ };
+ for(const b of document.querySelectorAll('#digits button'))b.onclick=()=>{
+  const k=b.textContent;
+  field.value=k==='清空'?'':k==='退格'?field.value.slice(0,-1):(field.value+k).slice(0,6);
+  sound('tap');show()
+ };
+ show();
+ wire('#create',()=>connect(''));
+ wire('#join',()=>{
+  const n=field.value.trim();
+  if(!/^\d{6}$/.test(n)){$('#hint').textContent='请输入 6 位数字';if(!touch)field.focus();return}
+  connect(n)
+ });
+ field.onkeydown=e=>{if(e.key==='Enter')$('#join').click()};
+ if(initial)$('#join').focus()
+}
+let probe=0,roundtrip=0,netTimer=0;
+function latencyText(){
+ return roundtrip?Math.min(9999,Math.round(roundtrip))+' ms':''
+}
+function ping(){
+ if(!linked||!conn)return;
+ probe=performance.now();
+ conn.send({t:'ping',probe})
+}
+function meterPing(stamp){
+ if(stamp!==probe||!probe)return;
+ const time=Math.max(1,performance.now()-probe);probe=0;
+ roundtrip=roundtrip?roundtrip*.65+time*.35:time;
+ const el=$('#delay');el.textContent=latencyText();
+ el.dataset.level=roundtrip>220?'poor':roundtrip>100?'fair':'good'
+}
+function leaveRoom(msg){
+ clearInterval(netTimer);probe=roundtrip=0;$('#delay').hidden=true;$('#delay').textContent='';
+ conn?.close();conn=null;
+ if(linked){choices=[choices[seat],cpuPick];if(choices[1]===choices[0])choices[1]=choices[0]?0:1}
+ linked=false;seat=editSide=0;ready=[false,false];code='';
+ home();if(msg)roomMenu('',msg)
+}
+function connect(n){
+ const localFile=location.protocol==='file:';
+ code=n;seat=n?1:0;cpuPick=choices[1];
+ const roomLink=()=>{
+  const url=new URL(location.href);url.search='';url.hash='room='+code;
+  return localFile?code:url.href
+ };
+ popup(n?'加入房间':'创建房间','<div id="waiting"><div class="column"><div id="roomCode" class="big"></div><p id="linkStatus">正在连接房间服务…</p>'+
+  '<button id="copy" hidden class="primary">'+icon('copy')+(localFile?'复制房间号':'复制邀请链接')+'</button><button id="cancel" class="secondary">取消</button>'+
+  '</div><div id="inviteQR" hidden></div></div>',()=>leaveRoom());
+ wire('#cancel',()=>leaveRoom());
+ wire('#copy',async()=>{
+  const v=roomLink();
+  try{
+   if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(v);
+   else{
+    const field=document.createElement('input');field.readOnly=true;field.value=v;
+    field.style.cssText='opacity:0;position:absolute;left:0;top:0';
+    sheet.appendChild(field);field.select();field.setSelectionRange(0,v.length);
+    const ok=document.execCommand('copy');field.remove();if(!ok)throw Error('copy')
+   }
+   if($('#copy'))$('#copy').textContent=localFile?'房间号已复制':'邀请链接已复制'
+  }catch{if($('#linkStatus'))$('#linkStatus').textContent='复制失败，请分享上方房间号'}
+ });
+ let handle;
+ try{
+  handle=Rooms.open({code:n,onStatus(msg,num){
+   if(!$('#linkStatus'))return;
+   $('#linkStatus').textContent=msg;
+   if(num&&!n){
+    code=num;$('#roomCode').textContent=num;$('#copy').hidden=false;
+    if(!localFile&&window.qrcode)drawCode($('#inviteQR'),roomLink(),'好友扫码加入')
+   }
+  },onOpen(num){
+   code=num;linked=true;editSide=seat;ready=[false,false];session=0;series=[0,0];
+   if(seat)choices=[0,choices[0]];
+   hide();focusPlayer();refresh();sound('select');
+   clearInterval(netTimer);netTimer=setInterval(ping,2400);queueMicrotask(ping);
+   queueMicrotask(()=>{handle.send({t:'pick',id:choices[seat]});if(!seat)handle.send({t:'map',stage})})
+  },onClose(msg){if(!handle||conn===handle)leaveRoom(msg)},onData:receive});
+  conn=handle
+ }catch{leaveRoom('联机模块未能启动，请用新版浏览器重试')}
+}
+// Commit a round only after the guest acknowledges the exact picks. A last
+// moment cancellation can otherwise leave one browser on the selection screen.
+let offer=null, offerNo=0;
+function toggleReady(){
+ if(offer)return;
+ ready[seat]=!ready[seat];
+ conn.send({t:'ready',on:ready[seat],id:choices[seat]});
+ refresh();sound('tap');checkStart()
+}
+function checkStart(){
+ if(seat||!ready.every(Boolean)||playing||offer)return;
+ offer={no:++offerNo,pair:choices.slice(),session:session+1,stage};
+ $('#play').textContent='正在同步…';
+ conn.send({t:'offer',...offer})
+}
+function startMessage(m){
+ if(seat&&m.t==='offer'&&Number.isSafeInteger(m.no)&&m.session===session+1){
+  const ok=ready[1]&&Array.isArray(m.pair)&&m.pair.length===2&&m.pair.every(validId)&&
+   m.pair[1]===choices[1]&&Number.isInteger(m.stage)&&!!stages[m.stage];
+  if(ok){offer=m;$('#play').textContent='正在同步…'}
+  conn.send({t:'ack',no:m.no,ok,session:m.session,id:choices[1],ready:ready[1]});
+ }
+ if(!offer||m.session!==offer.session||m.no!==offer.no)return;
+ if(!seat&&m.t==='ack'){
+  if(!m.ok||!ready.every(Boolean)){
+   if(!m.ok){
+    const changed=validId(m.id)&&m.id!==offer.pair[1];
+    ready[1]=changed&&m.ready===true;
+    if(changed)choices[1]=m.id
+   }
+   offer=null;refresh();checkStart();return
+  }
+  if(!conn.send({t:'start',no:offer.no,session:offer.session}))return
+ }else if(!seat||m.t!=='start')return;
+ choices=offer.pair;session=offer.session;changeMap(offer.stage);offer=null;start()
+}
+
+const validId=v=>Number.isInteger(v)&&v>=0&&v<roster.length;
+function commonMessage(m){
+ if(m.t==='ping'&&Number.isFinite(m.probe)){conn.send({t:'pong',probe:m.probe});return true}
+ if(m.t==='pong'){meterPing(m.probe);return true}
+ if(!playing){
+  if(seat&&m.t==='map')changeMap(m.stage);
+  if((m.t==='pick'||m.t==='ready')&&validId(m.id)){
+   choices[1-seat]=m.id;ready[1-seat]=m.t==='ready'&&m.on===true;refresh();checkStart()
+  }
+  if(['offer','ack','start'].includes(m.t))startMessage(m);
+  return true
+ }
+ return false
+}
+function scoreline(){return '系列赛　'+series[0]+' ∶ '+series[1]}

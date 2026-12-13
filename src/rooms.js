@@ -1,8 +1,8 @@
-// Two-player rooms. The directory only introduces players, it never simulates a fight.
+// Two-player rooms. The directory only introduces players, it never simulates a match.
 (() => {
   'use strict';
-  const namespace = 'rimrush-players-v1-';
-  const label = 'rimrush-duel-v1';
+  const namespace = 'rimrush-hoops-v2-';
+  const label = 'rimrush-game-v2';
   const offline = '连不上房间服务，请检查网络后重试';
   const timeout = '两端无法建立连接，请切换网络或连接同一 Wi-Fi 后重试';
   const lost = '对手已离开或连接中断，请重新开房';
