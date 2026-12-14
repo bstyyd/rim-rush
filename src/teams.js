@@ -2,7 +2,7 @@
 // either side. Spectators only receive confirmed snapshots and never send inputs.
 globalThis.Teams=(()=>{
  'use strict';
- const revision = '3.0.4-c9cef494b262';
+ const revision = '3.0.5-bc2cd314369d';
  // An older open tab may have acquired a new service worker between
  // first paint and its first team invitation. Never mix the two builds.
  if(revision!==Rooms.revision)return {active:false,bench:false,stale:true};
@@ -174,7 +174,8 @@ globalThis.Teams=(()=>{
   }
   if(!isHost()){
    if(bench)return;
-   if(!conn.send(link.input(waiting?{}:input,waiting))||!link||waiting)return;
+   const packet=link.sample(waiting?{}:input,waiting);
+   if(packet&&!conn.send(packet)||!link||waiting)return;
    if(at-link.at<380){
     previous=capture(state);link.advance(input);state=link.view()||state
    }
@@ -192,9 +193,10 @@ globalThis.Teams=(()=>{
    for(const user of players){
     if(!user.id)continue;
     const i=active.findIndex(u=>u.id===user.id);
-    const ack=i<0?0:queues[i].ack;
+    if(i<0&&msg.tick%6&&msg.s.winner===null&&msg.cd!==1&&!msg.fx.length)continue;
+    const ack=i<0?0:queues[i].ack,age=i<0?0:queues[i].age;
     const host=i<0?{}:Controls.hold(local[1-i]);
-    conn.send({...msg,host,ack},user.id)
+    conn.send({...msg,host,ack,age},user.id)
    }
   }
   if(playing&&!ended&&state.winner!==null)finish()

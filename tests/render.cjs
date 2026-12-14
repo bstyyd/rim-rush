@@ -9,7 +9,7 @@ async function verify(){
  try{
   for(const scale of [1,2]){
    const errors=[];
-   const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:848,height:392},deviceScaleFactor:scale,serviceWorkers:'block'});
+   const page=await browser.newPage({isMobile:true,userAgent:'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36',hasTouch:true,viewport:{width:848,height:392},deviceScaleFactor:scale,serviceWorkers:'block'});
    page.on('pageerror',err=>errors.push(err.message));
    await page.goto(url);
    const result=await page.evaluate(async()=>{
@@ -50,6 +50,50 @@ async function verify(){
    assert.deepEqual(errors,[]);
    assert.deepEqual(result,{floor:true,kit:true,glass:true,losses:0,empty:0,width:848*scale,dunks:1});
    console.log('Windmill and canvas recovery passed',result);
+   if(scale===2){
+    const mobile=await page.evaluate(()=>{
+     Renderer.tune('auto');
+     const paint=()=>Renderer.paint(state,100,0,0,false,null,1000/90);
+     paint();
+     const early=Renderer.metrics(),rates=[Renderer.rate(false,false),Renderer.rate(false,true)];
+     for(let i=0;i<906;i++)paint();
+     const long=Renderer.metrics();
+     const court=document.getElementById('court');
+     court.dispatchEvent(new Event('contextlost'));paint();
+     court.dispatchEvent(new Event('contextrestored'));paint();
+     const recovered=Renderer.metrics().lite&&court.getContext('2d').getImageData(100,100,1,1).data[2]>0;
+     Renderer.tune('economy');paint();rates.push(Renderer.rate(false,false));
+     Renderer.tune('high');paint();
+     return {early,long,rates,recovered,hd:document.getElementById('court').width};
+    });
+    assert.deepEqual(mobile.rates,[60,30,30]);
+    assert.ok(mobile.early.width<848*1.6&&!mobile.early.resting);
+    assert.ok(mobile.long.width<mobile.early.width&&mobile.long.resting);
+    assert.equal(mobile.hd,1696);assert.ok(mobile.recovered);
+    const maxError=await page.evaluate(()=>{
+     const canvas=document.createElement('canvas');
+     canvas.width=240;canvas.height=300;
+     const c=canvas.getContext('2d',{willReadFrequently:true});
+     const render=(p,bake)=>{
+      c.clearRect(0,0,240,300);c.save();c.translate(120,260);
+      Athletes.draw(c,p,0,null,false,Athletes.standing(p),bake);c.restore();
+      return c.getImageData(0,0,240,300).data
+     };
+     return Math.max(...Players.map(({id})=>{
+      const p=Hoops.create(id,1).p[0],vector=render(p,false),sheet=render(p,true);
+      let pixels=0,diff=0;
+      for(let i=0;i<vector.length;i+=4){
+       if(!vector[i+3]&&!sheet[i+3])continue;
+       pixels++;
+       for(let k=0;k<4;k++)diff+=Math.abs(vector[i+k]-sheet[i+k])
+      }
+      return diff/(pixels*4)
+     }))
+    });
+    console.log('Worst mean channel difference across all kits',maxError);
+    assert.ok(maxError<12);
+    console.log('Mobile render budget passed',mobile)
+   }
    await page.close()
   }
  }finally{server?.close();await browser.close()}

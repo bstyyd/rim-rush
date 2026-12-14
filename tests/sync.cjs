@@ -105,8 +105,8 @@ test('39 real matches, every serialized world and final stat across a jittering 
   while(s.winner===null&&s.frame<16500){
    const a=CPU.cpu(s,0,1),b=CPU.cpu(s,1,1),t=s.frame;
    const lag=1+t%7+(i%3);
-   const m=g.input(b,false);g.advance(b);
-   inbound.push({packet:wire(m),at:t+lag});
+   const m=g.sample(b,false);g.advance(b);
+   if(m)inbound.push({packet:wire(m),at:t+lag});
    while(inbound.length&&inbound[0].at<=t)h.receive(inbound.shift().packet,t*STEP);
    Hoops.step(s,a,h.next(t*STEP));
    const message=h.frame(s,0,a);
@@ -125,4 +125,36 @@ test('39 real matches, every serialized world and final stat across a jittering 
   assert.equal(delivered,s.stats[0].made+s.stats[1].made);confirmed++
  }
  assert.ok(maxPacket<8192);assert.equal(confirmed,39);assert.ok(total>10000)
+});
+
+test('Stable input refreshes keep pace without duplicating motion or delaying releases',()=>{
+ const s=Hoops.create(0,1),g=new Guest(2,[0,1],0),h=new Host(2,0);
+ const counts=[0,0];
+ for(let i=0;i<120;i++){
+  const now=i*STEP,x=i<60?1:0,packet=g.sample({x,y:0},false);
+  if(packet){counts[+!x]++;assert.ok(h.receive(wire(packet),now))}
+  const held=h.next(now);
+  assert.equal(held.x,x);
+  Hoops.step(s,{},held);
+  const m=h.frame(s,0,{});
+  if(m){
+   assert.ok(g.receive(wire(m),now));
+   assert.equal(g.future.frame,s.frame);
+   assert.equal(g.pending.length,0)
+  }
+ }
+ assert.deepEqual(counts,[20,10]);
+ for(const data of [{x:-1},{x:-1,sprint:true},{tap:1,shoot:true},{up:{shoot:1.25}},{tap:1,up:{shoot:0}}]){
+  const packet=g.sample(data,false);
+  assert.deepEqual(wire(packet).data,data)
+ }
+ assert.ok(g.sample({},true));assert.equal(g.sample({},true),null);assert.ok(g.sample({},false))
+});
+test('Coalescing a delayed burst retains the initial quick-tap edges',()=>{
+ const g=new Guest(9,[0,1],0),h=new Host(9,0);
+ for(let i=0;i<35;i++)h.receive(g.input(!i?{tap:1,up:{shoot:.5}}:{x:1}),10);
+ assert.equal(h.queue.length,30);
+ const v=h.next(30);
+ assert.equal(v.tap,1);assert.equal(v.up.shoot,.5);assert.equal(v.x,1);
+ assert.equal(h.next(40).tap,undefined)
 });

@@ -7,6 +7,7 @@ function createRenderer(canvas,demo=false){
  const {min,max,round,sin,cos,hypot,sign,abs,random,PI,sqrt,exp}=Math;
  const {clamp,mix,ease,bell,direction:dir}=M,TAU=2*PI;
  const {line,poly,oval,light,type}=Arena.drawTools(c);
+ const mobile=!demo&&Controls.isMobile();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const venue=Arena.createVenue(c,reduced),flair=Flair.create(c,reduced);
  const white='#f9feff',ink='#090c1f',yellow='#ffcf35',mint='#5afcac',sides=['#ff663d','#b697ff'];
@@ -15,6 +16,7 @@ function createRenderer(canvas,demo=false){
  const pad=$('#pad'),stick=$('#joystick');
  let touch=false,lo=.26,hi=.67;
  let slow=0,fast=0,ratio=1,lite=false,detail='auto',vibration=0,view=null;
+ let played=0,lastPaint=0,resting=false;
  let dots=[],waves=[],paths=[],badges=[],ghosts=[],last=-1,period=0,net=[0,0],announce=null;
  let tails=[[],[]],resizeAtPaint=true,renderMs=0,aim=null;
  function resize(){
@@ -26,10 +28,11 @@ function createRenderer(canvas,demo=false){
    lo=clamp((stick.offsetLeft+stick.offsetWidth+20)/w,.217,.346);
    hi=clamp((pad.offsetLeft-11)/w,.55,.719)
   }
-  const cap=detail==='economy'?.73:detail==='high'?1:ratio;
+  const cap=detail==='economy'?(mobile?.64:.73):detail==='high'?1:ratio;
   const high=detail==='high';
   const native=min(window.devicePixelRatio||1,high?2.6:1.93,(high?2520:1952)/w,(high?1536:1232)/h);
-  dpr=min(native,max(min(1,native),native*cap));
+  const limit=mobile&&!high?min(resting?1.31:1.58,sqrt(865000/(w*h))):native;
+  dpr=min(native,max(min(1,native),min(limit,native*cap)));
   const width=round(w*dpr),height=round(h*dpr);
   if(W===width&&B===height)return;
   // A canvas size assignment clears the surface. Resize before drawing only,
@@ -66,6 +69,12 @@ function createRenderer(canvas,demo=false){
    if(ratio<1){ratio=min(1,ratio+.105);resizeAtPaint=true}
    if(ratio>.93)lite=false
   }
+ }
+ // Keep controls on the simulation clock even in the cooler 30 fps mode.
+ function rate(bench,idle){
+  if(bench)return 24;
+  if(!mobile)return 0;
+  return detail==='economy'||idle||detail==='auto'&&ratio<=.6?30:60
  }
  function frame(s,ms,seat){
   const b=s.ball,a=s.p[s.attack],q=s.p[1-s.attack];
@@ -195,6 +204,15 @@ function createRenderer(canvas,demo=false){
  // jersey geometry at a different sub-pixel offset each frame is costly,
  // and can make some accelerated 2D canvases lose their drawing surfaces.
  const echoes=[];
+ let lost=false;
+ if(!demo){
+  canvas.addEventListener('contextlost',()=>{lost=true});
+  canvas.addEventListener('contextrestored',()=>{
+   lost=false;resizeAtPaint=true;echoes.length=0;clearFX();
+   if(detail==='auto'){ratio=.58;lite=true;slow=fast=0}
+  })
+ }
+ const useKit=()=>mobile&&detail!=='high';
  function afterimage(p,frame){
   if(ghosts.length===5)ghosts.shift();
   let sprite=echoes.find(img=>!ghosts.some(g=>g.img===img));
@@ -206,7 +224,7 @@ function createRenderer(canvas,demo=false){
   const pen=sprite.getContext('2d');
   pen.clearRect(0,0,sprite.width,sprite.height);
   pen.save();pen.translate(184,336);
-  A.draw(pen,p,frame,faceAt(p.id),false);
+  A.draw(pen,p,frame,faceAt(p.id),false,null,useKit());
   pen.restore();
   pen.save();pen.globalCompositeOperation='source-atop';
   pen.fillStyle=P[p.id].color;pen.globalAlpha=.42;
@@ -238,7 +256,7 @@ function createRenderer(canvas,demo=false){
    if(reduced||!a||!['dash','dunk','shot','steal'].includes(a.kind)){tails[i]=[];continue}
    tails[i].unshift({x:p.x,y:sy(p)-113,frame:s.frame});
    while(tails[i].length>8||s.frame-tails[i].at(-1).frame>9)tails[i].pop();
-   if(lite||Math.floor(a.t)%4||a.kind==='shot'&&(!a.special||a.released)||a.kind==='dunk'&&a.t>a.contact)continue;
+   if(lite||resting||Math.floor(a.t)%4||a.kind==='shot'&&(!a.special||a.released)||a.kind==='dunk'&&a.t>a.contact)continue;
    const prev=tails[i][3];
    if(!prev||hypot(p.x-prev.x,sy(p)-113-prev.y)<15)continue;
    afterimage(p,s.visualFrame??s.frame)
@@ -363,10 +381,10 @@ function createRenderer(canvas,demo=false){
  }
  function drawPlayer(s,p,seat){
   aura(p);
-  c.save();c.translate(p.x,sy(p));A.draw(c,p,s.visualFrame??s.frame,faceAt(p.id),s.owner===p.side);c.restore()
+  c.save();c.translate(p.x,sy(p));A.draw(c,p,s.visualFrame??s.frame,faceAt(p.id),s.owner===p.side,null,useKit());c.restore()
  }
  function meters(s,seat,age){
-  const mobile=canvas.clientHeight<535;
+  const mobile=B/dpr<535;
   const size=clamp(view.h*(mobile?.031:.0225),15,25),roof=view.y+view.h*.18;
   const goal=(C.rim[s.attack]-view.x)/view.w;
   if(s.phase==='play'&&s.owner>=0&&(goal<.016||goal>.984)){
@@ -374,13 +392,14 @@ function createRenderer(canvas,demo=false){
    const x=view.x+view.w*(.5+.395*side),y=view.y+view.h*.408;
    pin(x,y,s.attack===seat?yellow:'#b0e4ff',side===1?'右筐 →':'← 左筐',size*.95)
   }
-  if(!H.meter(s,seat))aim=null;
+  const ownMeter=H.meter(s,seat);
+  if(!ownMeter)aim=null;
   for(const p of s.p){
    const i=p.side,j=seat===i,own=s.owner===i;
    if(!H.active(s,i))continue;
    const u=P[p.id],a=p.act;
    const badge=badges.find(k=>k.i===i);
-   const meter=own?H.meter(s,i):null;
+   const meter=own&&j?ownMeter:null;
    const py=sy(p)-u.height*205;
    const top=max(roof,py-17);
    const stack=H.active(s,1-i)&&abs(s.p[1-i].x-p.x)<119;
@@ -432,7 +451,8 @@ function createRenderer(canvas,demo=false){
    const hit=progress>=meter.lo&&progress<=meter.hi;
    c.save();c.translate(mx,y);
    c.beginPath();c.roundRect(-w*.5-3,-4,w+6,h+8,7);
-   c.fillStyle='#080b1bee';c.fill();c.strokeStyle=hit?mint:'#dae1f0';c.lineWidth=2.1;c.stroke();
+   const press=meter.shade>.49?'#ff704b':meter.shade>.19?'#ffbf60':'';
+   c.fillStyle='#080b1bee';c.fill();c.strokeStyle=press||(hit?mint:'#dae1f0');c.lineWidth=press?3.5:2.1;c.stroke();
    c.fillStyle='#35374c';c.fillRect(-w/2,0,w,h);
    c.fillStyle=progress>meter.hi?'#ff694b':meter.auto?'#9ec5ff':yellow;
    c.fillRect(-w/2,h*(1-progress),w,h*progress);
@@ -443,8 +463,8 @@ function createRenderer(canvas,demo=false){
    if(hit)light(0,marker,w*1.68,mint,.69);
    line(-w*.5-7,marker,w*.5+7,marker,ink,6.2);
    line(-w*.5-7,marker,w*.5+7,marker,white,3.8);
-   const msg=meter.auto?'点投':hit?'松手':meter.shade>.48?'干扰':meter.worth+' 分';
-   type(msg,0,-24,size,hit?mint:meter.shade>.48?'#ff9569':white,'center',.24,.06);
+   const msg=hit&&!meter.auto?'松手':press?(meter.shade>.49?'强干扰':'干扰'):meter.auto?'点投':meter.worth+' 分';
+   type(msg,0,-24,size,hit&&!meter.auto?mint:press||white,'center',.24,.06);
    c.restore()
   }
  }
@@ -475,15 +495,23 @@ function createRenderer(canvas,demo=false){
   }
   c.restore()
  }
- function paint(s,ms,seat=0,count=0,done=false,age=null){
+ function paint(s,ms,seat=0,count=0,done=false,age=null,refreshMs=ms){
+  if(lost)return;
+  if(mobile){
+   const now=performance.now();
+   played=now-lastPaint>45000?0:played+min(100,ms);
+   lastPaint=now;
+   const next=detail==='auto'&&played>90000;
+   if(next!==resting){resting=next;resizeAtPaint=true}
+  }
   if(resizeAtPaint||!W||!B)resize();
   if(!W||!B)return;
   const start=performance.now();
   frame(s,ms,seat);
   advance(s,min(ms*.06,4));
   c.lineCap='round';c.lineJoin='round';c.globalAlpha=1;
-  venue.backdrop(view,clock,lite);
-  flair.paint(min(ms*.06,4),lite);
+  venue.backdrop(view,clock,lite||resting||mobile&&detail==='auto');
+  flair.paint(min(ms*.06,4),lite||resting);
   for(let i=0;i<2;i++)venue.hoop(s,i,false,net[i],view);
   const order=s.p[0].y>s.p[1].y?[1,0]:[0,1];
   if(abs(s.p[0].y-s.p[1].y)<19&&s.owner>=0)order.sort((a,b)=>Number(a===s.owner)-Number(b===s.owner));
@@ -505,9 +533,9 @@ function createRenderer(canvas,demo=false){
   particlePaint();
   if(!count&&!done)meters(s,seat,age);
   overlay(s,count,done,seat);
-  adaptive(ms,performance.now()-start)
+  adaptive(refreshMs,performance.now()-start)
  }
- return {paint,event,reset,tune,clearFX,dispose:()=>observer.disconnect(),get view(){return view},
-  metrics:()=>({width:W,height:B,ratio:round(dpr*100)/100,lite,renderMs})}
+ return {paint,event,reset,tune,rate,clearFX,dispose:()=>observer.disconnect(),get view(){return view},
+  metrics:()=>({width:W,height:B,ratio:round(dpr*100)/100,lite,resting,renderMs})}
 }
 const Renderer=createRenderer($('#court'));

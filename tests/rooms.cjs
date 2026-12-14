@@ -95,6 +95,27 @@ async function run() {
       });
     }
     console.log('Delivered 100 ordered game messages bidirectionally');
+    // Simulate a backed-up data channel, then clear it. Only disposable
+    // motion can be skipped. Verify order at the other real browser.
+    await a.evaluate(() => {
+      const proto = RTCDataChannel.prototype;
+      const old = Object.getOwnPropertyDescriptor(proto,'bufferedAmount');
+      const world = { t:'world',s:{winner:null},cd:0,fx:[] };
+      try {
+        Object.defineProperty(proto,'bufferedAmount',{configurable:true,get:()=>20000});
+        room.send({...world,seq:1});
+        room.send({...world,seq:2,fx:[{type:'bounce'}]});
+        room.send({t:'input',seq:3,data:{up:{shoot:23}}});
+        room.send({...world,seq:4,fx:[{type:'block'}]});
+        room.send({...world,seq:5,s:{winner:0}});
+      } finally {
+        Object.defineProperty(proto,'bufferedAmount',old)
+      }
+      room.send({...world,seq:6})
+    });
+    await b.waitForFunction(() => info.data.at(-1)?.seq===6);
+    assert.deepEqual((await state(b)).data.slice(41).map(m=>m.seq),[3,4,5,6]);
+    console.log('Backpressure kept input, events, result and the next live update');
     await b.evaluate(() => room.close());
     await a.waitForFunction(() => info.reason);
     assert.match((await state(a)).reason, /离开|中断/);

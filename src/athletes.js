@@ -100,11 +100,33 @@
     c.scale(w, Math.hypot(dx, dy) / 40);
   }
 
-  function sneaker(c, u, x, y, tilt) {
+  // Reuse the kit artwork on mobile. Only the rigid pieces are baked.
+  // Pose, reach, contact and the ball still follow the live skeleton.
+  const kits=new Map();
+  function kit(u){
+    if(kits.has(u))return kits.get(u);
+    const sheet=document.createElement('canvas');
+    sheet.width=4*168;sheet.height=2*216;
+    const pen=sheet.getContext('2d');
+    pen.lineJoin='round';pen.lineCap='round';
+    for(let i=0;i<8;i++){
+      pen.setTransform(3,0,0,3,(i%4)*168+63,(i>>2)*216+60);
+      const near=!!(i%2);
+      pieces[i](pen,u,near,sleeveFor(u,near))
+    }
+    sheet.addEventListener('contextlost',()=>{if(kits.get(u)===sheet)kits.delete(u)});
+    if(kits.size>=4)kits.delete(kits.keys().next().value);
+    kits.set(u,sheet);
+    return sheet
+  }
+  const pieces=[shoe,shorts,shin,shin,bicep,bicep,forearm,forearm];
+  function part(c,sheet,i,u,near,sleeve){
+    if(!sheet)return pieces[i](c,u,near,sleeve);
+    c.drawImage(sheet,(i%4)*168,(i>>2)*216,168,216,-21,-20,56,72)
+  }
+  function shoe(c,u){
     const base = [0,3,9,12,17,19,20,27,31,35].includes(u.id) ? '#302b3a' : white;
     const accent = [1,2,13,15].includes(u.id) ? gold : u.trim;
-    c.save(); c.translate(x, y); c.rotate(tilt);
-    c.scale(.9 + .08*(u.width-1), .945);
     shape(c, 'M-10 -8 L1 -4 L8 -9 L14 0 Q28 2 28 8 L26 11 L-10 11 Q-14 5 -10 -8Z', base, ink);
     shape(c, 'M-10 -6 L-4 1 L6 2 L15 -1 L8 6 L-10 7Z', accent);
     shape(c, 'M-10 -4 L-3 2 L5 6 L-10 6Z M16 0 L24 3 L20 4 L14 3Z', '#14092778');
@@ -116,29 +138,9 @@
     shape(c,'M-10 5 L-4 5 L1 6 L5 5 L21 4 L27 5 M-9 8 L0 9 L9 9 M-6 -6 L-1 -4',null,'#fffafaac',.85);
     shape(c,'M0 -5 L5 -2 M4 -7 L9 -4 M7 -7 L12 -3 M9 -4 L15 -2 M12 -1 L18 0',null,ink,.85);
     dot(c,-5,2,1.36,u.trim,ink,.62);
-    c.restore();
   }
-  function leg(c, u, pose, near) {
-    const s = near ? -1 : 1, foot = near ? pose.back : pose.front;
-    const hip = [pose.x + s * 13 * u.width, pose.y], knee = joint(hip, foot, 48.6, pose.relaxed?.075:near?.81:.95);
-    if(pose.relaxed)knee[0]+=(near?-1:1)*2;
+  function shorts(c,u){
     const shorts = u.id === 4 ? '#241d44' : u.shirt;
-    const sock = [0, 3, 9, 17, 19, 23, 27, 31, 33, 34, 35].includes(u.id) ? '#272530' : white;
-    link(c, knee, foot, u.width);
-    shape(c, 'M-10 -8 L9 -7 Q12 -2 10 6 L7 40 L-7 40 L-9 26 Q-14 16 -10 4Z', u.skin, ink,1.86);
-    shape(c, 'M-11 1 L-1 9 L-1 14 L-7 25Z M-8 6 L-10 17 L-7 12 L-6 19 L0 21Z', '#451531b3');
-    shape(c, 'M8 2 L8 15 L5 22 L4 7Z', u.shine);
-    shape(c, 'M-9 19 Q0 22 9 19 L8 40 L-8 40Z', sock, ink, 1.6);
-    shape(c, 'M-8 21 L-2 23 L-3 39 L-8 40Z', '#140f4073');
-    shape(c, 'M-8 25 Q0 28 8 25', null, u.trim, 2);
-    shape(c,'M-6 25 L-5 37 M-3 26 L-2 36 M1 27 L1 34 M6 25 L5 34',null,'#8d8aa988',.85);
-    if([6,17,22,23,26,31,33,34,35].includes(u.id) && (near || [6,31,33].includes(u.id))){
-      shape(c,'M-11 -2 L10 -3 L9 17 Q1 21 -8 18Z',u.dark?'#282535':'#eef1f9',ink,1.3);
-      shape(c,'M-9 6 L-2 11 L8 7 M-6 14 L6 10',null,'#80859c9b',1.45);
-    }
-    c.restore();
-    sneaker(c, u, foot[0], foot[1], foot[2]);
-    link(c, hip, knee, u.width);
     shape(c, 'M-13 19 L13 19 L10 41 Q3 48 -10 42Z', u.skin, ink,1.8);
     shape(c, 'M-9 35 L6 29 L10 38 L5 43 L4 39 L-5 44 L-9 41Z', '#2f163635');
     shape(c, 'M9 32 Q10 36 7 40 L4 37 L3 40 L2 36Z',u.shine);
@@ -154,6 +156,75 @@
     shape(c, 'M-7 4 L0 13 L-2 8 L9 17 M-6 14 L4 23 L-4 20 M15 25 L11 22 L1 18', null, '#14153169', 1.2);
     shape(c,'M14 20 L15 24 M10 12 L14 20 M9 13 L12 20 M6 14 L9 20 M-6 25 L-2 28 M-4 24 L1 28 M-2 23 L3 27 M1 23 L6 26',null,'#29224359',.86);
     shape(c,'M-15 34 Q-3 34 19 30 M-8 2 L-5 4 M11 8 L14 16',null,'#fff7daac',.85);
+  }
+  function shin(c,u,near){
+    const sock = [0, 3, 9, 17, 19, 23, 27, 31, 33, 34, 35].includes(u.id) ? '#272530' : white;
+    shape(c, 'M-10 -8 L9 -7 Q12 -2 10 6 L7 40 L-7 40 L-9 26 Q-14 16 -10 4Z', u.skin, ink,1.86);
+    shape(c, 'M-11 1 L-1 9 L-1 14 L-7 25Z M-8 6 L-10 17 L-7 12 L-6 19 L0 21Z', '#451531b3');
+    shape(c, 'M8 2 L8 15 L5 22 L4 7Z', u.shine);
+    shape(c, 'M-9 19 Q0 22 9 19 L8 40 L-8 40Z', sock, ink, 1.6);
+    shape(c, 'M-8 21 L-2 23 L-3 39 L-8 40Z', '#140f4073');
+    shape(c, 'M-8 25 Q0 28 8 25', null, u.trim, 2);
+    shape(c,'M-6 25 L-5 37 M-3 26 L-2 36 M1 27 L1 34 M6 25 L5 34',null,'#8d8aa988',.85);
+    if([6,17,22,23,26,31,33,34,35].includes(u.id) && (near || [6,31,33].includes(u.id))){
+      shape(c,'M-11 -2 L10 -3 L9 17 Q1 21 -8 18Z',u.dark?'#282535':'#eef1f9',ink,1.3);
+      shape(c,'M-9 6 L-2 11 L8 7 M-6 14 L6 10',null,'#80859c9b',1.45);
+    }
+  }
+  function bicep(c,u,near,sleeve){
+    shape(c, 'M-13 5 Q-14 -11 -4 -13 Q10 -15 13 1 Q15 8 11 16 Q15 23 9 39 Q0 50 -10 40 Q-14 28 -11 21Z', u.skin, ink,2);
+    shape(c, 'M-11 6 Q-3 12 7 8 L2 14 L10 11 L1 19 L-5 18 L-1 17 L-6 15 L-4 15 Q-11 12 -11 6 M10 19 L5 29 L8 27 L5 38 L-2 42 L6 42 L10 34Z','#29092554');
+    shape(c, 'M-12 0 Q-16 15 -5 21 L-9 21 L-4 31 L-8 40 L-12 23Z M5 18 L11 12 L10 23 L6 29 L9 19Z', '#3e11249e');
+    shape(c, 'M-11 -4 Q-4 -17 8 -8 Q-2 -8 -7 0Z M2 17 Q10 12 11 4 Q13 15 2 17 M-6 15 L1 18 L-4 16Z', u.shine);
+    shape(c, 'M-12 0 Q-8 -12 4 -11 L-5 -8Z', '#fff5bf');
+    shape(c, 'M-11 13 Q-9 18 -1 22 M10 24 Q10 28 7 32 M-2 37 Q3 35 4 30', null, '#230e277c', 1.3);
+    shape(c, 'M-11 18 Q-14 29 -9 35 L-9 28 L-5 25 L-10 28Z', u.shine);
+    shape(c, 'M-3 -6 L1 -1 M-6 -4 L-1 2 M-7 -2 L-2 4 M-8 0 L-4 5 M-8 3 L-5 7 M0 28 L5 21 M-2 27 L3 20 M-4 26 L0 20',null,'#38143047',.88);
+    shape(c, 'M6 -6 Q11 -3 11 6 M8 24 L9 18 M7 25 L8 19 M-8 24 L-9 29',null,'#fff8dc8a',.84);
+    if ([0,1,3,4,6,16,17,19,23,27,31,34,35,38].includes(u.id)) tattoo(c, u.id);
+    if (u.id === 4 || u.id === 6) {
+      shape(c, 'M-15 1 Q-12 -14 1 -14 Q16 -13 16 6 L14 20 L-14 20Z', u.id === 6 ? white : u.shirt, ink, 2);
+      shape(c, 'M-14 5 L-10 13 L3 16 L-7 12 L-10 0 L-9 11 L3 4 L-5 14 L13 18 L-14 19Z', '#19153168');
+    }
+    if (sleeve) {
+      shape(c, 'M-12 23 L12 23 L10 41 Q0 48 -10 42Z', sleeve, ink, 2);
+      shape(c, 'M-11 25 Q0 27 10 25', null, '#ffffff63', 1.2);
+    }
+    shape(c,'M-9 -5 Q-3 -11 3 -10 M4 5 L6 0 M6 6 L9 1 M-8 26 L-9 31 M-6 26 L-8 31',null,'#ffefc259',.74);
+    if ((u.id === 8 && !near) || u.id === 9) shape(c, 'M-11 31 L11 31 L10 41 Q0 48 -10 42Z', white, ink, 1.8);
+  }
+  function forearm(c,u,near,sleeve){
+    const brace = u.id === 8 && !near;
+    const color = sleeve || (brace ? white : u.skin);
+    shape(c, 'M-9 0 Q-13 11 -8 22 L-6 40 L7 40 L9 24 Q13 10 9 0', color, ink,1.86);
+    shape(c, 'M-10 0 Q-6 11 -1 13 L-5 12 L-3 37 L-7 29Z M-9 0 Q1 7 9 0 Q3 11 -9 4Z', '#270f2966');
+    shape(c, 'M7 3 Q10 9 8 13 L4 28 L2 14Z', sleeve || brace ? '#fff9ff47' : u.shine);
+    shape(c, 'M-9 13 L-4 25 M-6 4 L-1 6 L4 4 M8 18 L3 27', null, '#26133061', 1);
+    if (brace) shape(c, 'M-8 16 L9 16 L7 39 L-6 39Z', u.skin, ink, 1.2);
+    if (!sleeve&&[0,6,16,23,31,34,35,38].includes(u.id)) tattoo(c, 6);
+    if ([0,5,8,12,14,18,20,21,22,24,25,26,30,36].includes(u.id)) shape(c, 'M-8 29 L9 29 L8 39 L-7 39Z', u.id === 8 ? u.trim : white, ink, 1.5);
+  }
+  function sleeveFor(u,near){
+    return u.id === 1 && (near || u.studio==='mask') ? '#4b217b' :
+      ([3,12,17,19,27].includes(u.id)&&near||u.id===34&&!near) ? '#242333' :
+      (u.id===32||[16,29,30,35].includes(u.id)&&near) ? white : null;
+  }
+  function sneaker(c, u, x, y, tilt, sheet) {
+    c.save(); c.translate(x, y); c.rotate(tilt);
+    c.scale(.9 + .08*(u.width-1), .945);
+    part(c,sheet,0,u);
+    c.restore();
+  }
+  function leg(c, u, pose, near, sheet) {
+    const s = near ? -1 : 1, foot = near ? pose.back : pose.front;
+    const hip = [pose.x + s * 13 * u.width, pose.y], knee = joint(hip, foot, 48.6, pose.relaxed?.075:near?.81:.95);
+    if(pose.relaxed)knee[0]+=(near?-1:1)*2;
+    link(c, knee, foot, u.width);
+    part(c,sheet,near?3:2,u,near);
+    c.restore();
+    sneaker(c, u, foot[0], foot[1], foot[2], sheet);
+    link(c, hip, knee, u.width);
+    part(c,sheet,1,u);
     c.restore();
   }
 
@@ -230,7 +301,7 @@
       shape(c, 'M-10 3 Q4 14 7 -1 Q-4 -9 -6 1 L0 3 L-1 -2 M-6 19 L8 6 L2 17 L-4 15 L-1 10 M8 11 Q9 22 -4 28 L-5 19 L-10 14 L-6 10', null, '#27162a9c', 2);
     }
   }
-  function arm(c, u, awake, shoulder, hand, near) {
+  function arm(c, u, sheet, shoulder, hand, near) {
     const elbow = joint(shoulder, hand, (36 + 7 * ease((shoulder[1] - hand[1]) / 44))*u.arms, -1);
     if(Math.abs(shoulder[0]-hand[0])<18&&hand[1]-shoulder[1]>61){
       elbow[0]=mix(elbow[0],shoulder[0]-4,.62)
@@ -242,43 +313,14 @@
       elbow[0] = mix(elbow[0], (shoulder[0] + hand[0]) / 2 - 14, side);
       elbow[1] = mix(elbow[1], (shoulder[1] + hand[1]) / 2 + 4, side);
     }
-    const sleeve = u.id === 1 && (near || awake) ? '#4b217b' :
-      ([3,12,17,19,27].includes(u.id)&&near||u.id===34&&!near) ? '#242333' :
-      (u.id===32||[16,29,30,35].includes(u.id)&&near) ? white : null;
+    const sleeve=sleeveFor(u,near);
     link(c, shoulder, elbow, u.width);
-    shape(c, 'M-13 5 Q-14 -11 -4 -13 Q10 -15 13 1 Q15 8 11 16 Q15 23 9 39 Q0 50 -10 40 Q-14 28 -11 21Z', u.skin, ink,2);
-    shape(c, 'M-11 6 Q-3 12 7 8 L2 14 L10 11 L1 19 L-5 18 L-1 17 L-6 15 L-4 15 Q-11 12 -11 6 M10 19 L5 29 L8 27 L5 38 L-2 42 L6 42 L10 34Z','#29092554');
-    shape(c, 'M-12 0 Q-16 15 -5 21 L-9 21 L-4 31 L-8 40 L-12 23Z M5 18 L11 12 L10 23 L6 29 L9 19Z', '#3e11249e');
-    shape(c, 'M-11 -4 Q-4 -17 8 -8 Q-2 -8 -7 0Z M2 17 Q10 12 11 4 Q13 15 2 17 M-6 15 L1 18 L-4 16Z', u.shine);
-    shape(c, 'M-12 0 Q-8 -12 4 -11 L-5 -8Z', '#fff5bf');
-    shape(c, 'M-11 13 Q-9 18 -1 22 M10 24 Q10 28 7 32 M-2 37 Q3 35 4 30', null, '#230e277c', 1.3);
-    shape(c, 'M-11 18 Q-14 29 -9 35 L-9 28 L-5 25 L-10 28Z', u.shine);
-    shape(c, 'M-3 -6 L1 -1 M-6 -4 L-1 2 M-7 -2 L-2 4 M-8 0 L-4 5 M-8 3 L-5 7 M0 28 L5 21 M-2 27 L3 20 M-4 26 L0 20',null,'#38143047',.88);
-    shape(c, 'M6 -6 Q11 -3 11 6 M8 24 L9 18 M7 25 L8 19 M-8 24 L-9 29',null,'#fff8dc8a',.84);
-    if ([0,1,3,4,6,16,17,19,23,27,31,34,35,38].includes(u.id)) tattoo(c, u.id);
-    if (u.id === 4 || u.id === 6) {
-      shape(c, 'M-15 1 Q-12 -14 1 -14 Q16 -13 16 6 L14 20 L-14 20Z', u.id === 6 ? white : u.shirt, ink, 2);
-      shape(c, 'M-14 5 L-10 13 L3 16 L-7 12 L-10 0 L-9 11 L3 4 L-5 14 L13 18 L-14 19Z', '#19153168');
-    }
-    if (sleeve) {
-      shape(c, 'M-12 23 L12 23 L10 41 Q0 48 -10 42Z', sleeve, ink, 2);
-      shape(c, 'M-11 25 Q0 27 10 25', null, '#ffffff63', 1.2);
-    }
-    shape(c,'M-9 -5 Q-3 -11 3 -10 M4 5 L6 0 M6 6 L9 1 M-8 26 L-9 31 M-6 26 L-8 31',null,'#ffefc259',.74);
-    if ((u.id === 8 && !near) || u.id === 9) shape(c, 'M-11 31 L11 31 L10 41 Q0 48 -10 42Z', white, ink, 1.8);
+    part(c,sheet,near?5:4,u,near,sleeve);
     c.restore();
     const elbowColor = sleeve || ((u.id === 8 && !near) || u.id === 9 ? white : u.skin);
     dot(c, ...elbow, 9.2 * u.width, elbowColor, ink, 1.65);
     link(c, elbow, hand, u.width);
-    const brace = u.id === 8 && !near;
-    const color = sleeve || (brace ? white : u.skin);
-    shape(c, 'M-9 0 Q-13 11 -8 22 L-6 40 L7 40 L9 24 Q13 10 9 0', color, ink,1.86);
-    shape(c, 'M-10 0 Q-6 11 -1 13 L-5 12 L-3 37 L-7 29Z M-9 0 Q1 7 9 0 Q3 11 -9 4Z', '#270f2966');
-    shape(c, 'M7 3 Q10 9 8 13 L4 28 L2 14Z', sleeve || brace ? '#fff9ff47' : u.shine);
-    shape(c, 'M-9 13 L-4 25 M-6 4 L-1 6 L4 4 M8 18 L3 27', null, '#26133061', 1);
-    if (brace) shape(c, 'M-8 16 L9 16 L7 39 L-6 39Z', u.skin, ink, 1.2);
-    if (!sleeve&&[0,6,16,23,31,34,35,38].includes(u.id)) tattoo(c, 6);
-    if ([0,5,8,12,14,18,20,21,22,24,25,26,30,36].includes(u.id)) shape(c, 'M-8 29 L9 29 L8 39 L-7 39Z', u.id === 8 ? u.trim : white, ink, 1.5);
+    part(c,sheet,near?7:6,u,near,sleeve);
     c.restore();
     dot(c, ...elbow, 8.5 * u.width, elbowColor);
     c.save(); c.translate(...elbow); c.rotate(Math.atan2(hand[0] - shoulder[0], shoulder[1] - hand[1]));
@@ -322,6 +364,7 @@
     ctx.fillStyle=u.dark?'#e0e7ff23':'#4d426123';
     for(let k=0;k<24;k++)for(let j=-8;j<9;j++)ctx.fillRect(2.6*j+(k%2)*1.2,-62+2.28*k,.65,.6);
     card.addEventListener('contextlost',e=>{if(shirts.get(key)===e.target)shirts.delete(key)});
+    if(shirts.size>=10)shirts.delete(shirts.keys().next().value);
     shirts.set(key,card);return card
   }
   // At rest the crown is exactly cm units above the sole. Head size varies
@@ -372,18 +415,18 @@
     shape(c,'M7 -15 L15 -16 L13 -13 L9 -13Z',white,ink,.9);
     shape(c,'M12 -16 L15 -16 L14 -13 L12 -13Z M11 -7 L16 -8 L16 -6Z',ink)
   }
-  function draw(c,p,frame,headImage,carry=false,custom=null){
+  function draw(c,p,frame,headImage,carry=false,custom=null,bake=false){
     const a=custom||Motion.sample(p,carry,frame);
     const v=physical(p,a),{u,flip,body,near,far,h,head,l,r,ball:held}=v;
-    const awake=!!Players[p.id].mask;
+    const sheet=bake?kit(u):null;
     c.save();c.scale(flip*u.height,u.height);
     c.lineJoin='round';c.lineCap='round';
     const farTarget=held&&Math.hypot(r[0]-held[0],r[1]-held[1])<24?held:null;
     const nearTarget=held&&Math.hypot(l[0]-held[0],l[1]-held[1])<24?held:null;
-    leg(c,u,v,false);
-    arm(c,u,awake,far,r,false);
+    leg(c,u,v,false,sheet);
+    arm(c,u,sheet,far,r,false);
     if(!farTarget)palm(c,u,r,null,a.open||r[1]<-178,0,a.relaxed);
-    leg(c,u,v,true);
+    leg(c,u,v,true,sheet);
     c.save();c.translate(v.x,v.y);c.scale(u.width,1);
     shape(c,'M-23 -4 Q-26 9 -17 15 L-5 25 L0 25 L8 18 L24 11 L21 -2Z',u.id===4?'#241d44':u.shirt);
     shape(c,'M-21 1 L-5 9 L-10 7 L-4 16 L-1 9 L-2 6 L14 3 L0 11 L20 7 L6 16 L-3 25 L-6 20 L-15 15 L-8 17Z','#09081d68');
@@ -395,11 +438,11 @@
     c.drawImage(shirtSprite(u,flip),-44,-91,88,100);
     c.restore();
     const raised=l[1]<-178||a.follow||a.hang;
-    if(raised)arm(c,u,awake,near,l,true);
+    if(raised)arm(c,u,sheet,near,l,true);
     c.save();c.translate(...head);c.rotate(a.tilt+.36*a.lean);
     drawFace(c,u,p.id,h,headImage);
     c.restore();
-    if(!raised)arm(c,u,awake,near,l,true);
+    if(!raised)arm(c,u,sheet,near,l,true);
     if(held){
       const squash=clamp((18/u.height+held[1])*.031);
       c.save();c.translate(...held);c.scale(1+squash,1-squash);

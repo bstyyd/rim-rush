@@ -133,3 +133,19 @@ test('Ordinary button timing works against the CPU. One-button defense also matt
   assert.ok(guard>7&&guard<watch-9&&tap>=10&&tap<aim&&aim<50,JSON.stringify({level,guard,watch,tap,aim}))
  }
 });
+
+test('Planted defense changes a jumper without a swat. Jumping needs the right angle and timing',()=>{
+ const open=shotRate({id:1,range:315},180),guard=shotRate({id:1,range:315,dx:95},180);
+ assert.ok(guard<open-.1&&guard>.5);
+ for(const def of [1,6,35]){
+  let blocks=0;
+  for(let n=0;n<120;n++){
+   const {s,p,q,step}=setup(1,def,n,310,68+22*(n%6));
+   for(let t=0;t<55;t++){
+    step({shoot:t===0||p.act?.kind==='shot'&&p.act.t<p.act.center-1},{shoot:t===5+n%20})
+   }
+   blocks+=s.stats[q.side].blocks
+  }
+  assert.ok(blocks>=6&&blocks<45,JSON.stringify({def,blocks}))
+ }
+});

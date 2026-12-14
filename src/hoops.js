@@ -280,15 +280,17 @@
  }
  function contact(s,i,spot=s.p[i]){
   if(!active(s,1-i))return 0;
-  const q=s.p[1-i],opp=P[q.id];
+  const q=s.p[1-i];
   const d=dist(spot,q.x,q.y,1.65),toward=sign(C.rim[i]-spot.x)||dir(i);
   const rear=(q.x-spot.x)*toward<-22;
   // A defender at the shooter's shoulder can still bother the release.
   const chase=q.chase||q.act?.pursuit;
   const shade=rear?(chase?.76:.32):1;
-  const posture=q.act?.kind==='stagger'?.14:q.act?.kind==='steal'?.45:jump(q.act)?1.32:q.guard?1.09:.78;
+  const hands=jump(q.act)?clamp(1-abs(q.act.t-q.act.peak)/19):0;
+  const posture=q.act?.kind==='stagger'?.14:q.act?.kind==='steal'?.45:
+   jump(q.act)?.92+.6*hands:q.guard?1.12+.095*clamp(q.stance/8):.78;
   const rating=defenseAt(q,spot);
-  const reach=151+(rating-58)*1.31+(chase?19:0)+(q.ace?40:0)+(q.hot?12:0);
+  const reach=151+(rating-58)*1.31+(q.guard||hands?14:0)+(chase?19:0)+(q.ace?40:0)+(q.hot?12:0);
   const legs=.82+.18*clamp(q.stamina/39);
   return clamp((1-(d-40)/reach)*posture*shade*(.58+rating*.0057)*legs,0,1)
  }
@@ -304,7 +306,7 @@
   let raw=v===3?u.three:mid?u.mid:u.finish;
   const rival=s.p[1-p.side],live=active(s,rival.side);
   const pressure=max(contact(s,p.side,p),a.crowd||0);
-  let shade=pressure*.84;
+  let shade=pressure*.87;
   if(a.style==='fade'||a.style==='phantom'||a.style==='turn'||a.style==='hesitate')shade*=.72;
   if([1,11].includes(u.id)&&mid){
    const sweet=clamp(1-abs(d-314)/161);
@@ -350,7 +352,7 @@
    // Space created by the plant still helps if a close-out arrives late.
    // Contesting the whole gather is stronger than lunging at the last tick.
    const late=max(0,pressure-(a.plantShade??pressure));
-   shade=clamp((max(shade,pressure*(spec?.76:.91))-.29*late)*1.16);
+   shade=clamp((max(shade,pressure*(spec?.76:.91))-.20*late)*1.16);
    const talent=min(100,min(96,raw)+max(0,raw-96)*.28,u.three+13);
    const window=(1.04+(talent-46)*.079)*(1-.57*shade)*balance*range;
    const size=clamp(window,.58,5.35);
@@ -372,7 +374,7 @@
   const far=1/(1+long/(u.three>90?190:124)+max(0,long-185)/118);
   const size=clamp((1.9+(raw-47)*.128+(close?1.25:0))*far*(1-.62*shade),.65,12.5);
   let assisted=clamp((.35+(raw-52)*.0084+(close?.09:0)+(mid?.045:0)+(p.id===37?.12:0))*(1-.84*shade)*far,.025,.95);
-  let accuracy=live?1-.26*clamp((shade-.4)/.6):1;
+  let accuracy=live?1-.43*clamp((shade-.24)/.76):1;
   if(paint){
    const strain=clamp((a.load||0)/100);
    accuracy=clamp(1-shade*(.54-.12*edge)-.17*strain-(a.tough?.08:0),.18,1);
@@ -775,16 +777,16 @@
   const isJump=q.act?.kind==='shot';
   const dest=board?rx+b.vx*(b.mode==='free'?10:0):
    s.owner===-1?b.x+b.vx*6:q.act?.kind==='dunk'?C.rim[j]+dir(j)*(q.act.reverse&&running?39:-25):
-   closeFinish?q.act.tx+q.face*(62*P[q.id].height):q.x+q.face*(isJump?37:41);
-  const depth=board?(b.mode==='free'?b.y+b.vy*9:0):paint?0:s.owner===-1?b.y:closeFinish?q.act.ty:q.y;
+   closeFinish?q.act.tx+q.face*(47*P[q.id].height):q.x+q.face*(isJump?37:41);
+  const depth=board?(b.mode==='free'?b.y+b.vy*9:0):paint?0:s.owner===-1?b.y:closeFinish?mix(q.y,q.act.ty,.3):q.y;
   const f=sign(dest-p.x)||p.face;
   p.face=f;
-  const stride=(skill-62)*1.08+(paint?125:39)+(special?68:0)+(F.defense.block[form]?.[0]||0)+(p.id===29?35:0)+heat+(running?paint?110:64:0);
+  const stride=(skill-62)*1.08+(board?125:paint?106:29)+(special?62:0)+(F.defense.block[form]?.[0]||0)+(p.id===29?35:0)+heat+(running?paint?93:55:0);
   const delta=dest-f*33-p.x,dy=depth-p.y;
   const k=min(1,stride/max(1,hypot(delta,dy*1.33)));
   const n=style==='wall'?48:style==='swat'?33:chase?39:p.id===23?27:board?35:37;
   const a=moveStart(p,board?'board':'block',n,form||'jump',p.x+delta*k,p.y+dy*k);
-  a.rise=clamp(44+(skill-49)*1.1+(special?15:0)+(running?closeFinish?27:17:0)+(['skywall','leap','spring'].includes(form)?19:0)+heat*.71,44,128);
+  a.rise=clamp(44+(skill-49)*1.1+(special?15:0)+(running?closeFinish?clamp(36-(u.cm-185)*1.43,-15,37):17+max(0,82-skill):0)+(['skywall','leap','spring'].includes(form)?19:0)+heat*.71,44,128);
   if(p.id===6||board&&p.id===9)a.rise=min(133,a.rise+(p.id===6?9:7));
   a.pursuit=running;
   a.special=special;a.putback=putback;a.peak=style==='wall'?14:round(n*.437);
@@ -953,30 +955,28 @@
   const i=p.side,j=1-i,q=s.p[j],d=p.act,b=s.ball;
   const jam=s.owner===j&&q.act?.kind==='dunk';
   if(!jam&&(b.mode!=='flight'||b.last!==j||b.dunk||b.vz<=0||b.z>C.height+134||protection(b)))return;
-  if(!jump(d)||d.contact||d.t<(jam?(d.pursuit?6:8):3)||d.t>=d.n*(jam?(d.pursuit?.72:.65):.81)||b.z<159||jam&&q.act.t>q.act.contact-1)return;
-  const u=P[p.id],pose=M.sample(p,false,s.frame);
-  const special=d.special;
-  const extra=(p.hot?18:0)+(special?15:0)+(p.id===25&&p.hot?18:0);
+  if(!jump(d)||d.contact||b.z<159||jam&&q.act.t>=q.act.contact)return;
+  const u=P[p.id],special=d.special;
+  // Measure a clean block around the reaching hand's apex. The rest of a
+  // jump can change the shot, but the whole forearm is not a second hand.
   const rating=jam?.68*u.block+.32*u.interior:.69*u.block+.31*defenseAt(p,q);
-  const radius=(jam?29:21)+(rating-55)*(jam?.86:.66)+extra+(u.id===14?6:u.id===6?4:0);
-  // During a run-down the ball radius plus a real hand still provide a contact
-  // window for a smaller guard. The hand itself must reach the rising ball.
-  const size=b.lay&&d.pursuit?max(23,radius)+10:radius;
+  const skill=clamp((rating-55)/43),gap=abs(d.t-d.peak);
+  const span=(jam?3:2)+skill*2+(special&&!jam?1.5:0);
+  if(jam&&q.act.t<q.act.contact-(d.pursuit?12:4))return;
+  if(gap>span)return;
+  const pose=M.sample(p,false,s.frame);
+  const size=(jam?22:12)+skill*(jam?12:13)+(special?10:0)+(p.hot?4:0)+(d.pursuit?b.lay?15:10:0);
   let best=Infinity;
   for(const key of ['near','far']){
    const h=point(p,pose[key]);
-   const dy=(h.y-b.y)*1.43,dz=h.z+3-b.z;
-   if(b.z>h.z+size*(jam?.98:.77)||b.z<h.z-(jam?101:72))continue;
-   // A tall rim protector can meet the ball partway up the forearm.
-   const wall=u.block>=95&&u.cm>=206;
-   best=min(best,hypot(h.x-b.x,dy,dz*(dz>0?jam?.42:.79:wall?.71:.97)))
+   const dy=(h.y-b.y)*1.64,dz=h.z+3-b.z;
+   const above=clamp((u.cm-195)*1.44,0,33)+skill*9;
+   if(b.z>h.z+size*.8||b.z<h.z-(jam?52:39)-above)continue;
+   best=min(best,hypot(h.x-b.x,dy,dz>0?max(0,dz-above)*(jam?.68:.82):dz))
   }
   const finishGuard=q.act?.kind==='shot'&&q.act?.special&&[5,16,31,33,34].includes(q.id)&&b.lay;
   const resistance=jam?max(0,P[q.id].dunk-71)*.34+(q.act.special?11:0)+(q.hot?6:0)+(q.id===10?7:0)+(q.id===15?10:0)+([15,27,31].includes(q.id)&&q.hot?11:0):finishGuard?(q.hot?17:9):0;
-  const window=jam?clamp(1-abs(d.t-d.peak)/13):0;
-  // A short guard chasing at full speed has one narrow window before
-  // a taller finisher raises the ball above the outstretched hand.
-  const reach=jam?max(d.pursuit?32+18*window:24,size-min(size*.42,resistance)+window*11+(d.pursuit?17:-9)):max(17,size-resistance);
+  const reach=max(13,size-min(size*.29,resistance*.58))*(1-.29*gap/span);
   if(best>reach)return;
   d.contact=true;
   const caught=(F.blockStyle(d)==='snatch'||d.form==='greatwall')&&best<=size*(d.form==='greatwall'?.57:.74);

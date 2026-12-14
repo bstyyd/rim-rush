@@ -62,6 +62,9 @@ function openLan(ip='127.0.0.1',port=38178){
   const timer=setTimeout(()=>socket.terminate(),5000);
   function send(user,msg){
    if(user?.readyState!==WebSocket.OPEN)return;
+   const m=msg[1];
+   if(user.bufferedAmount>12288&&msg[0]==='play'&&m?.t==='world'&&m.s?.winner===null&&
+      m.cd!==1&&Array.isArray(m.fx)&&m.fx.every(e=>e?.type==='bounce'))return;
    if(user.bufferedAmount>512*1024)return user.terminate();
    user.send(JSON.stringify(msg))
   }

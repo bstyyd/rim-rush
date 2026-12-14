@@ -9,7 +9,9 @@ async function run(){
  try{
   const url='http://127.0.0.1:'+server.address().port+'/rim-rush/';
   for(let i=0;i<2;i++){
-   const pg=await browser.newPage({isMobile:true,hasTouch:true,viewport:i?{width:390,height:844}:{width:844,height:390}});
+   const pg=await browser.newPage({isMobile:true,hasTouch:true,
+    userAgent:'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36',
+    viewport:i?{width:390,height:844}:{width:844,height:390}});
    pages.push(pg);pg.on('pageerror',e=>errors.push(e.message));pg.setDefaultTimeout(30000);
    await pg.addInitScript(()=>{
     window.WebSocket=class Delayed extends WebSocket{

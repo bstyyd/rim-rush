@@ -248,7 +248,9 @@ const HUD=(()=>{
   flag(hint,'timed',timed);
   flag(hint,'cleared',s.mode==='gym'&&s.gym.lesson&&s.gym.success);
   flag(hint,'perfect',timed&&result.perfect);
-  text(hint,Teams.bench?'':timed?result.mark+' · '+result.space:assist(s,meter));
+  const denied=prefs.assist&&s.mode==='duel'&&s.phase==='play'&&s.owner<0&&result&&result.side!==seat&&
+   s.frame-result.frame<30&&result.shade>.19&&s.ball.mode==='flight';
+  text(hint,Teams.bench?'':timed?result.mark+' · '+result.space:denied?(result.shade>.49?'强干扰':'轻干扰')+' · 准备抢板':assist(s,meter));
   flag(game,'not-ready',countdown>0||paused||ended);
   const stalled=linked&&lag>700&&!ended;
   show(signal,stalled);

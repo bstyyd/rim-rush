@@ -34,6 +34,7 @@ function start(mode){
  state.cpu=!linked;
  countdown=mode==='gym'?0:108;
  HUD.init(state);TouchLayout.apply();Renderer.reset();
+ lastWatch=due=pulses=0;
  HUD.update(state,null,0);
  Renderer.paint(Teams.bench?{...state,observing:true}:state,0,seat,countdown);
  accum=0;lastTime=performance.now();sound('start')
@@ -245,7 +246,7 @@ function step(at){
   if(countdown===72||countdown===36)sound('timer');
   if(countdown===0)controls.rebase?.(at);
   if(linked){
-   if(seat)conn.send(link.input({},true));
+   if(seat){const m=link.sample({},true);if(m)conn.send(m)}
    else{
     link.next(at);
     const m=link.frame(state,countdown,{});
@@ -264,8 +265,8 @@ function step(at){
    if(m)conn.send(m)
   }
  }else{
-  const m=link.input(held,false);
-  if(!conn.send(m)||!link)return;
+  const m=link.sample(held,false);
+  if(m&&!conn.send(m)||!link)return;
   if(at-link.at<380){
    link.advance(held);
    state=link.view()||state
@@ -274,20 +275,36 @@ function step(at){
  if(previous.period!==state.period)errors=null;
  if(!ended&&state.winner!==null)finish()
 }
-let lastWatch=0;
+let lastWatch=0,due=0,audioAt=0,pulses=0,drawnOwner,drawnPost;
 function loop(){
  requestAnimationFrame(loop);
- mixAudio();
- if(!playing||paused||ended&&modal.open)return;
  const now=performance.now();
+ if(now>=audioAt){mixAudio();audioAt=now+50}
+ if(!playing||paused||ended&&modal.open)return;
  const elapsed=Math.max(0,Math.min(now-lastTime,150));lastTime=now;accum+=elapsed;
  while(accum>=STEP&&!ended&&playing){
   accum-=STEP;
   step(now-accum)
  }
  if(!playing)return;
- if(Teams.bench&&now-lastWatch<1000/24)return;
- const drawMs=Teams.bench?Math.min(160,now-lastWatch):elapsed;
+ if(document.hidden)return;
+ const idle=state.phase!=='play'||countdown>0||state.mode==='gym'&&!state.gym.partner&&state.owner===0&&
+  !state.p[0].act&&!state.p[0].post&&!state.p[0].drive;
+ const hz=Renderer.rate(Teams.bench,idle);
+ const interval=hz?1000/hz:0;
+ pulses++;
+ const post=!!state.p[seat].post;
+ if(hz&&now+.9<due&&now-lastWatch+.9<interval){
+  // The action labels change immediately, even between low-power frames.
+  if(!Teams.bench&&(drawnOwner!==state.owner||drawnPost!==post)){
+   drawnOwner=state.owner;drawnPost=post;
+   HUD.update(state,null,link?now-link.at:0)
+  }
+  return
+ }
+ drawnOwner=state.owner;drawnPost=post;
+ due=(Math.abs(now-due)>interval?now:Math.min(now+.9,due))+interval;
+ const drawMs=lastWatch?Math.min(100,now-lastWatch):elapsed;
  lastWatch=now;
  const act=state.p[seat].act;
  let age=null;
@@ -300,7 +317,9 @@ function loop(){
  clockAlert=alert;
  const s=present(state,Math.min(1,accum/STEP),drawMs);
  if(Teams.bench)s.observing=true;
- Renderer.paint(s,drawMs,seat,countdown,ended,age);
+ // Measure available refresh rate without counting intentional skips as lag.
+ Renderer.paint(s,drawMs,seat,countdown,ended,age,drawMs/pulses);
+ pulses=0;
  HUD.update(state,age,link?now-link.at:0)
 }
 if(compactArt)previewIcons(true);
@@ -340,6 +359,10 @@ async function fillCache(){
  let op='rim:count',failures=0;
  try{
   while(key===packSerial){
+   // Leave room for live input on metered links. Resume in the lobby.
+   if(op==='rim:more'&&(playing||linked||document.hidden)){
+    await new Promise(resolve=>setTimeout(resolve,1200));continue
+   }
    const result=await askCache(worker,op);
    if(key!==packSerial)return;
    const {done,total,failed}=result;

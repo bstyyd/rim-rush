@@ -97,19 +97,23 @@
  class Host {
   constructor(session,now){
    this.session=session;this.at=now;this.ack=this.seq=this.tick=0;
-   this.remote={};this.queue=[];this.fx=[]
+   this.remote={};this.queue=[];this.fx=[];this.age=0
   }
   receive(m,now){
    if(m.t!=='input'||!m.data||m.session!==this.session||!whole(m.seq)||m.seq<=this.seq)return false;
    this.seq=m.seq;this.at=now;
    this.queue.push({seq:m.seq,data:control(m.data)});
-   if(this.queue.length>30)this.queue.shift();
+   if(this.queue.length>30){
+    const first=this.queue.shift(),next=this.queue[0];
+    next.data=merge(first.data,next.data)
+   }
    return true
   }
   next(now){
    const q=this.queue;
    if(now-this.at>370){q.length=0;this.remote={};this.ack=this.seq}
-   if(!q.length)return this.remote;
+   if(!q.length){this.age=min(6,this.age+1);return this.remote}
+   this.age=0;
    let {seq,data}=q.shift();
    while(q.length>1){
     const next=q.shift();
@@ -120,8 +124,8 @@
   frame(s,cd,local){
    this.tick++;
    if(!cd)this.fx.push(...s.events);
-   if(this.tick%3!==0&&s.winner===null&&!this.fx.some(e=>e.type!=='bounce')&&cd!==1)return null;
-   const m={t:'world',session:this.session,tick:this.tick,cd,ack:this.ack,s:packState(s),
+   if(this.tick%(s.phase!=='play'?6:3)!==0&&s.winner===null&&!this.fx.some(e=>e.type!=='bounce')&&cd!==1)return null;
+   const m={t:'world',session:this.session,tick:this.tick,cd,age:this.age,ack:this.ack,s:packState(s),
     host:Controls.hold(local),fx:this.fx};
    this.fx=[];return m
   }
@@ -140,6 +144,18 @@
    }
    return {t:'input',seq,data,session:this.session}
   }
+  // Retain every local prediction, send only changes and short refreshes.
+  sample(data,cd){
+   const last=this.sent,msg=this.input(data,cd);
+   const steady=last&&!!cd===this.waiting&&data.x===last.x&&data.y===last.y&&
+    data.sprint===last.sprint&&!data.tap&&!data.up&&buttons.every(k=>data[k]===last[k]);
+   if(steady&&msg.seq-this.sentAt<(cd||!data.x&&!data.y?6:3)){
+    if(!cd)this.pending.at(-1).quiet=true;
+    return null
+   }
+   this.sent=data;this.sentAt=msg.seq;this.waiting=!!cd;
+   return msg
+  }
   receive(m,now){
    if(m.t!=='world'||m.session!==this.session||!whole(m.tick)||m.tick<=this.tick||!whole(m.cd,108)||
       !whole(m.ack,this.seq)||m.ack<this.ack||!Array.isArray(m.fx)||m.fx.length>30||
@@ -148,7 +164,11 @@
    if(!s||this.origin&&s.frame<this.origin.frame)return null;
    this.origin=s;this.at=now;this.remote=Controls.hold(control(m.host));
    this.cd=m.cd;this.tick=m.tick;this.ack=m.ack;
+   // The host already simulated these repeated held samples. Never omit
+   // a real press, release or turn while reconciling a late snapshot.
+   const through=this.ack+(whole(m.age,6)?m.age:0);
    this.pending=this.pending.filter(row=>row.seq>this.ack);
+   while(this.pending[0]?.quiet&&this.pending[0].seq<=through)this.pending.shift();
    this.future=copy(s);
    if(!m.cd&&s.winner===null)for(const {data} of this.pending.slice(-16))this.advance(data);
    return {s:this.view(),fx:m.fx}

@@ -38,7 +38,7 @@ globalThis.Showcase=(()=>{
    }else if(block){
     if(jump){
      ai.shoot=t===31||q.act?.kind==='shot'&&!q.act.released&&q.act.t<q.act.center-1;
-     me.skill=q.act?.kind==='shot'&&q.act.t===q.act.center-14;
+     me.skill=q.act?.kind==='shot'&&q.act.t===q.act.center-12;
     }else{
      ai.rush=t===31;
      me.skill=q.act?.kind==='dunk'&&q.act.t===14

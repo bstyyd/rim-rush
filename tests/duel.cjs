@@ -15,7 +15,9 @@ async function verify(){
    const browser=await(target==='webkit'?webkit.launch():chromium.launch({channel:target}));
    browsers.push(browser);
    const pg=await browser.newPage({viewport:touch?{width:844,height:390}:{width:1220,height:680},
-    hasTouch:touch,isMobile:touch,serviceWorkers:'block'});
+    hasTouch:touch,isMobile:touch,
+    userAgent:touch&&target==='chrome'?'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36':undefined,
+    serviceWorkers:'block'});
    pages.push(pg);pg.setDefaultTimeout(31000);pg.setDefaultNavigationTimeout(180000);
    pg.on('pageerror',e=>{if(!errors.length)console.error(e);errors.push(e.message)});
    pg.on('response',r=>{if(r.status()>=400&&r.url().startsWith(url))errors.push(r.url())});

@@ -4,7 +4,7 @@
   'use strict';
   const namespace = 'rimrush-hoops-v2-';
   const label = 'rimrush-game-v2';
-  const revision = '3.0.4-c9cef494b262';
+  const revision = '3.0.5-bc2cd314369d';
   const full = '房间已满，请换一个房间号';
   const busy = '本场擂台已开始，请等房主重新开局';
   const validSize = n => [1, 3, 5].includes(n);
@@ -64,7 +64,9 @@
     function transmit(conn, frame) {
       if (done || !conn?.open) return false;
       // Bound queues per channel. A sleeping spectator cannot stall the court.
-      if ((conn.dataChannel?.bufferedAmount || 0) > 512 * 1024) {
+      const bytes=conn.dataChannel?.bufferedAmount||0;
+      if (redundant(frame,bytes)) return true;
+      if (bytes > 512 * 1024) {
         evict(conn, '网络拥堵，请换一个稳定的网络重试');
         return false;
       }
@@ -224,6 +226,12 @@
     return { send, close: leave, lock(v) { if (host) locked = !!v; },
       drop(id, reason = busy) { if (host) evict(connections.get(id), reason); } };
   }
+  // A later snapshot supersedes motion. Never shed inputs or results.
+  function redundant(frame,bytes){
+    const m=frame[1];
+    return bytes>12288&&frame[0]==='play'&&m?.t==='world'&&m.s?.winner===null&&
+      m.cd!==1&&m.fx?.every(e=>e.type==='bounce');
+  }
   const lan = document.documentElement.hasAttribute('data-lan');
   function localRoom({code='', size=1, onStatus=noop, onOpen=noop, onData=noop,
                       onClose=noop, onJoin=noop, onPart=noop}={}) {
@@ -241,6 +249,7 @@
     }
     function transmit(frame) {
       if(!paired||closed||socket.readyState!==1)return false;
+      if(redundant(frame,socket.bufferedAmount))return true;
       if(socket.bufferedAmount>512*1024){stop('网络拥堵，请恢复连接后再试');return false}
       socket.send(JSON.stringify(frame));return true
     }

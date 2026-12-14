@@ -76,6 +76,10 @@
   const {up,tap,...rest}=data;
   return rest
  }
+ // Window size only changes control placement. A small window or a
+ // coarse pointer alone does not turn a desktop into a phone.
+ const isMobile=()=>navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||
+  (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  function install({game,joystick,pad,ready,escape,help,unlock,enabled,sensitivity,keyMode='auto',paceMode='auto',paceChanged}){
   const deck=new Timeline(),cap=joystick.querySelector('#stick');
   const keys=new Set(),fingers=new Map(),members=Object.fromEntries(buttons.map(k=>[k,new Set()]));
@@ -93,10 +97,7 @@
    setPace(b.dataset.pace);paceChanged?.(paceMode)
   };
   const shift=code=>code==='ShiftLeft'||code==='ShiftRight';
-  // Window size only changes control placement. A small window or a
-  // coarse pointer alone does not turn a desktop into a phone.
-  const mobile=navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||
-   (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const mobile=isMobile();
   let hardware=false;
   const autoKeys=()=>hardware||!mobile;
   function syncKeys(){
@@ -213,5 +214,5 @@
   }
   return {autoKeys,setKeyMode,rebase,read:t=>deck.read(t),age:(key,t)=>deck.age(key,t),reset,get stick(){return {x,y}}}
  }
- globalThis.Controls=Object.freeze({Timeline,radial,STEP,install,hold,mapping,keyLabels});
+ globalThis.Controls=Object.freeze({Timeline,radial,STEP,isMobile,install,hold,mapping,keyLabels});
 })();
