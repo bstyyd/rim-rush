@@ -1,6 +1,6 @@
 {
   "name": "rim-rush",
-  "version": "3.0.3",
+  "version": "3.0.4",
   "description": "街球对决｜横屏单挑、三分挑战与跨设备 3v3 / 5v5 组队擂台",
   "private": true,
   "engines": {
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node tests/preview.cjs",
     "lan": "node tools/lan.cjs --wifi",
-    "test": "node --test tests/hoops.cjs tests/pace.cjs tests/sync.cjs tests/lan.cjs tests/rules.cjs tests/relay.cjs && node tools/build-cache.cjs --check",
+    "test": "node --test tests/hoops.cjs tests/pace.cjs tests/balance.cjs tests/sync.cjs tests/lan.cjs tests/rules.cjs tests/relay.cjs && node tools/build-cache.cjs --check",
     "test:drills": "node tests/drills.cjs",
     "test:startup": "node tests/boot.cjs && node tests/stream.cjs",
     "test:upgrade": "node tests/upgrade.cjs",

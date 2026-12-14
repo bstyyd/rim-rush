@@ -225,7 +225,8 @@ const HUD=(()=>{
   if(own&&H.wall(s,p))return cue('路线被挡 · K 摆脱 / L 背打','路线被挡，点变向或背打');
   if(own&&q.act?.kind==='steal'&&H.active(s,q.side))return cue('K 摆脱 · L 护球','点摆脱或背打护球');
   if(p.tired)return '体力耗尽，回到刻度后可冲刺';
-  if(!own&&(q.x-p.x)*Motion.direction(q.side)>41)return cue('Shift + 方向追防 · J 封盖','摇杆推到底追防，点盖帽');
+  if(!own&&(q.x-p.x)*Motion.direction(q.side)>41)return p.guard&&p.chase?
+   cue('追防中 · 等收球按 J','追防中 · 等收球盖帽'):cue('按住 K 追防 · J 封盖','按住盯防追身，点盖帽');
   if(s.mode==='gym'&&p.fresh>12)return own?'招牌 · '+u.off.label:'招牌 · '+u.def.label;
   if(!p.hot&&p.energy>=100&&s.mode!=='gym')return cue('按 O · ','点热手 · ')+u.heat.label;
   if(!own&&p.stance>=7&&H.wall(s,q))return cue('封住路线 · 看准收球按 J','封住路线，等收球盖帽');
