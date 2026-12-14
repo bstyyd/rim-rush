@@ -357,7 +357,7 @@ if(new URLSearchParams(location.search).get('keys')==='1'){
 }
 game.dataset.pad=String(prefs.pad);
 function remember(){
- try{localStorage.setItem('rim-rush-settings',JSON.stringify({...prefs,rules:savedRules||matchRules,track:prefs.track===-2?-1:prefs.track,muted}))}catch{}
+ try{localStorage.setItem('rim-rush-settings',JSON.stringify({...prefs,rules:savedRules||matchRules,track:prefs.track===-2?-1:prefs.track,muted}));return true}catch{return false}
 }
 function setMute(value){
  muted=value;window.Sfx?.mute(muted);
@@ -382,6 +382,9 @@ function settingsRow(){
   '<button id="padSize"></button><button id="joystickSpeed"></button><button id="quality"></button><button id="helpTip"></button><button id="keyMode"></button></div>'
 }
 function feedbackMenu(){
+ const head=sheet.querySelector('h2');
+ head.insertAdjacentHTML('beforeend','<button id="layoutButton">'+icon('gear')+'自定义按键</button>');
+ wire('#layoutButton',()=>TouchLayout.open());
  const update=(key,label,on)=>{
   const b=$(key);
   b.textContent=label+'　'+(on?'开':'关');b.setAttribute('aria-pressed',String(on))
@@ -410,7 +413,7 @@ function feedbackMenu(){
  }));
  if($('#padSize'))wire('#padSize',()=>{
   prefs.pad=(prefs.pad+1)%padSizes.length;
-  game.dataset.pad=String(prefs.pad);
+  game.dataset.pad=String(prefs.pad);TouchLayout.apply();
   remember();sync();sound('tap')
  });
  if(canBuzz)wire('#buzz',()=>{prefs.haptic=!prefs.haptic;remember();sync();pulse(32)});
@@ -516,7 +519,23 @@ wire('#play',()=>{landscape();if(linked)toggleReady();else start()});
 
 wire('#shootout',()=>{landscape();start('rack')});
 wire('#online',()=>{if(linked)leaveRoom();else roomMenu()});
-function drawCode(box,link,label){
+// Fetch the QR encoder only when a room can display one.
+let qrLibrary;
+function requestQR(){
+ if(window.qrcode)return Promise.resolve(true);
+ if(!qrLibrary)qrLibrary=new Promise(resolve=>{
+  const script=document.createElement('script');
+  script.src=$('script[data-qr]').dataset.qr;
+  script.onload=script.onerror=()=>{
+   if(!window.qrcode){script.remove();qrLibrary=null}
+   resolve(!!window.qrcode)
+  };
+  document.head.appendChild(script)
+ });
+ return qrLibrary
+}
+async function drawCode(box,link,label){
+ if(!await requestQR()||!box.isConnected)return;
  const qr=qrcode(0,'M');qr.addData(link);qr.make();
  box.hidden=false;
  box.innerHTML=qr.createSvgTag({cellSize:5,margin:20,scalable:true})+'<b></b>';
@@ -568,7 +587,7 @@ function requestPeer(){
  return peerLibrary
 }
 function roomMenu(initial='',msg=''){
- requestPeer();
+ requestPeer();if(location.protocol!=='file:')requestQR();
  const touch=navigator.maxTouchPoints>0;
  const numberPad=touch?'<div id="digits" aria-label="房间号键盘">'+
    ['1','2','3','4','5','6','7','8','9','清空','0','退格'].map(k=>'<button type="button">'+k+'</button>').join('')+'</div>':'';
@@ -692,7 +711,7 @@ async function connect(n,size=1){
    $('#linkStatus').textContent=msg;
    if(num&&!n){
     code=num;$('#roomCode').textContent=num;$('#copy').hidden=false;
-    if(!localFile&&window.qrcode)drawCode($('#inviteQR'),roomLink(),'好友扫码加入')
+    if(!localFile)drawCode($('#inviteQR'),roomLink(),'好友扫码加入')
    }
   },onOpen(num,count,id){
    code=num;linked=true;editSide=seat;ready=[false,false];session=0;series=[0,0];

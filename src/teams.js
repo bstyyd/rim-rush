@@ -2,7 +2,7 @@
 // either side. Spectators only receive confirmed snapshots and never send inputs.
 globalThis.Teams=(()=>{
  'use strict';
- const revision = '3.0.1-f38895b3e9d8';
+ const revision = '3.0.2-2223d3679eef';
  // An older open tab may have acquired a new service worker between
  // first paint and its first team invitation. Never mix the two builds.
  if(revision!==Rooms.revision)return {active:false,bench:false,stale:true};
@@ -205,7 +205,7 @@ globalThis.Teams=(()=>{
    '<p id="linkStatus">'+count+'v'+count+' 擂台 · '+ruleText(matchRules)+'</p>'+
    '<button id="copy" class="primary">'+icon('copy')+(file?'复制房间号':'复制邀请链接')+'</button></div>'+
    '<div id="inviteQR" hidden></div></div>');
-  if(!file&&window.qrcode)drawCode($('#inviteQR'),url,'好友扫码加入');
+  if(!file)drawCode($('#inviteQR'),url,'好友扫码加入');
   wire('#copy',async()=>{
    try{
     if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(url);

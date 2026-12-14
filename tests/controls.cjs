@@ -93,6 +93,9 @@ async function exercise(){
    await press('#lab');await pg.waitForSelector('#lessonGrid');
    assert.ok(await pg.evaluate(()=>modal.scrollHeight-modal.clientHeight<=1),'training overlay '+width);
    await press('[data-lesson="1"]');
+   // A correctly timed post can still be stolen. Use the standard drill
+   // seed here so the keyboard/touch check does not depend on a random steal.
+   await pg.evaluate(()=>{state.seed=3741765});
    await pg.waitForFunction(()=>state.gym.lesson===1&&state.frame-state.gym.begin>=33);
    if(phone)await pg.tap('#post');else await kb.press('l');
    await pg.waitForFunction(()=>state.gym.passes>=1);

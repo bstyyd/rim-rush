@@ -15,7 +15,7 @@ const loader=script('window.rimStands="'+base64('assets/stands.mp3')+'";window.r
 // Use the same blobs for CSS and the asynchronous button decode checks.
 const iconStyles=script('for(const k of ["skills","ultimate","heat"]){document.documentElement.style.setProperty("--art-"+k,"url("+window.rimArt[k]+")")}');
 const licenses=['peerjs','qrcode'].map(key=>read('vendor/'+key+'.LICENSE')).join('\n');
-const html=read('index.html').replace('<script data-room=', '<script src=').replace(/<link rel="(?:preload|manifest|apple-touch-icon)".*\n/g,'')
+const html=read('index.html').replace('<script data-room=', '<script src=').replace('<script data-qr=', '<script src=').replace(/<link rel="(?:preload|manifest|apple-touch-icon)".*\n/g,'')
  .replace(/(src|href)="(assets\/[^"]+)"/g,(_,a,n)=>a+'="'+inline(n)+'"')
  .replace(/<link rel="stylesheet" href="(.+?)">/g,(_,n)=>'<style>\n'+read(n).replace('url(assets/c0.webp)','none')
  .replace(/var\(--art-(skills|ultimate|heat),url\(assets\/\1\.webp\)\)/g,'var(--art-$1)')

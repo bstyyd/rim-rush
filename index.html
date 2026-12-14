@@ -9,8 +9,8 @@
 <link rel="icon" href="assets/logo.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon192.png">
-<link rel="stylesheet" href="style.css?rr=3.0.1-f38895b3e9d8">
-<link rel="stylesheet" href="battle.css?rr=3.0.1-f38895b3e9d8">
+<link rel="stylesheet" href="style.css?rr=3.0.2-2223d3679eef">
+<link rel="stylesheet" href="battle.css?rr=3.0.2-2223d3679eef">
 </head>
 <body>
  <aside id="opening" role="status">
@@ -27,7 +27,7 @@
    let loaded=0;
    function advance(e){
     if(e.target.tagName==='SCRIPT'&&e.target.src)
-     boot.style.setProperty('--loaded',Math.min(100,++loaded*100/21)+'%')
+     boot.style.setProperty('--loaded',Math.min(100,++loaded*100/22)+'%')
    }
    function failed(e){
     if(e.target.tagName!=='SCRIPT'&&e.target.rel!=='stylesheet')return;
@@ -45,7 +45,7 @@
  </script>
 <main id="lobby">
  <header>
-  <h1><img src="assets/logo.svg" alt=""><span>街球<em>对决</em></span><small>RIM RUSH</small><i id="releaseVersion">v3.0.1</i></h1>
+  <h1><img src="assets/logo.svg" alt=""><span>街球<em>对决</em></span><small>RIM RUSH</small><i id="releaseVersion">v3.0.2</i></h1>
   <nav>
    <button id="settings" data-icon="gear" aria-label="游戏设置"></button>
    <button id="help" data-icon="book" aria-label="操作按键和玩法说明" title="操作按键 (H)" aria-keyshortcuts="H">操作按键<kbd>H</kbd></button>
@@ -110,30 +110,31 @@
 </section>
 <dialog id="modal"><div id="sheet"></div></dialog>
 <div id="notice" role="status"></div>
-<script src="vendor/qrcode.js"></script>
-<script src="src/rooms.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/players.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/motion.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/signatures.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/hoops.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/relay.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/ai.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/input.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/sync.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/athletes.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/art.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/music.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/audio.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/arena.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/courtshow.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/flair.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/render.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/showcase.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/lobby.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/jukebox.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/scoreboard.js?rr=3.0.1-f38895b3e9d8"></script>
-<script data-room="src/teams.js?rr=3.0.1-f38895b3e9d8"></script>
-<script src="src/game.js?rr=3.0.1-f38895b3e9d8"></script>
+<script data-qr="vendor/qrcode.js"></script>
+<script src="src/rooms.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/players.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/motion.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/signatures.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/hoops.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/relay.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/ai.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/input.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/sync.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/athletes.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/art.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/music.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/audio.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/arena.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/courtshow.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/flair.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/render.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/showcase.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/lobby.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/jukebox.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/scoreboard.js?rr=3.0.2-2223d3679eef"></script>
+<script data-room="src/teams.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/layout.js?rr=3.0.2-2223d3679eef"></script>
+<script src="src/game.js?rr=3.0.2-2223d3679eef"></script>
 <script>
 // Ask the live site, not the offline inventory. Never interrupt a game or
 // connected room. A short-lived shared probe covers launch and room entry.

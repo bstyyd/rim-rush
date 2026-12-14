@@ -33,7 +33,7 @@ function start(mode){
  state=Hoops.create(...choices,{...matchRules,mode,first:Teams.active?Teams.first:linked?(session-1)%2:0,gym:gymOptions,seed});
  state.cpu=!linked;
  countdown=mode==='gym'?0:108;
- HUD.init(state);Renderer.reset();
+ HUD.init(state);TouchLayout.apply();Renderer.reset();
  HUD.update(state,null,0);
  Renderer.paint(Teams.bench?{...state,observing:true}:state,0,seat,countdown);
  accum=0;lastTime=performance.now();sound('start')

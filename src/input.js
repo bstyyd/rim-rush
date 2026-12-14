@@ -95,20 +95,19 @@
   const shift=code=>code==='ShiftLeft'||code==='ShiftRight';
   // Window size only changes control placement. A small window or a
   // coarse pointer alone does not turn a desktop into a phone.
-  const fine=matchMedia('(any-pointer:fine), (pointer:fine)');
   const mobile=navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||
    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   let hardware=false;
+  const autoKeys=()=>hardware||!mobile;
   function syncKeys(){
-   const on=keyMode==='on'||(keyMode==='auto'&&(hardware||fine.matches||!mobile));
+   const on=keyMode==='on'||(keyMode==='auto'&&autoKeys());
    game.classList.toggle('keyboard',on);
    document.body.classList.toggle('showsKeys',on)
   }
   const pc=()=>{if(!hardware){hardware=true;syncKeys()}};
   function setKeyMode(mode){keyMode=mode;syncKeys()}
-  fine.addEventListener?.('change',syncKeys);
   syncKeys();
-  window.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')pc()},{passive:true,capture:true});
+  window.addEventListener('pointerdown',e=>{if(!mobile&&e.pointerType==='mouse')pc()},{passive:true,capture:true});
   const kb=(i)=>{for(const code of keys)if(dirs[code]===i)return 1;return 0};
   function direction(t){
    const dx=kb(1)-kb(0),dy=kb(3)-kb(2);
@@ -135,7 +134,7 @@
   function applySpeed(t){
    // Enter through the outer ring, exit through the inner ring. These
    // thresholds stay put regardless of sensitivity or direction.
-   sprint=(x!==0||y!==0)&&(paceMode==='sprint'||paceMode==='auto'&&distance>=outer*(sprint?.806:1));
+   sprint=(x!==0||y!==0)&&(paceMode==='sprint'||paceMode==='auto'&&distance>=outer*(sprint?.83:1));
    joystick.classList.toggle('boost',sprint);
    direction(t);
    const radius=sprint?71:54;
@@ -156,8 +155,8 @@
    if(!j.width)return;
    cx=j.left+j.width*.5;cy=j.top+j.height*.5;
    if(hypot(e.clientX-cx,e.clientY-cy)>j.width*.565)return;
-   travel=j.width*.325/(sensitivity?.()||1);
-   outer=.395*j.width;
+   travel=j.width*.29/(sensitivity?.()||1);
+   outer=.36*j.width;
    owner=e.pointerId;
    try{joystick.setPointerCapture(owner)}catch{}
    joystick.classList.add('dragging');move(e);unlock?.()
@@ -212,7 +211,7 @@
   function rebase(at){
    for(const key of buttons)if(deck.live[key])deck.press[key]=Math.max(at,deck.press[key])
   }
-  return {setKeyMode,rebase,read:t=>deck.read(t),age:(key,t)=>deck.age(key,t),reset,get stick(){return {x,y}}}
+  return {autoKeys,setKeyMode,rebase,read:t=>deck.read(t),age:(key,t)=>deck.age(key,t),reset,get stick(){return {x,y}}}
  }
  globalThis.Controls=Object.freeze({Timeline,radial,STEP,install,hold,mapping,keyLabels});
 })();
