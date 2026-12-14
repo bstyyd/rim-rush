@@ -2,7 +2,7 @@
 // either side. Spectators only receive confirmed snapshots and never send inputs.
 globalThis.Teams=(()=>{
  'use strict';
- const revision = '3.0.2-2223d3679eef';
+ const revision = '3.0.3-e63bd24f628a';
  // An older open tab may have acquired a new service worker between
  // first paint and its first team invitation. Never mix the two builds.
  if(revision!==Rooms.revision)return {active:false,bench:false,stale:true};

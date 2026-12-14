@@ -5,7 +5,7 @@ const HUD=(()=>{
  const {ceil,floor,round,min,max}=Math;
  const H=Hoops;
  const roles=['投篮','变向','冲筐','招牌','热手','背打'];
- const perk=$('#talent'),throttle=$('#throttle');
+ const perk=$('#talent');
  const text=(el,t)=>{t=String(t);if(el.textContent!==t)el.textContent=t};
  const prop=(el,k,v)=>{if(el.style.getPropertyValue(k)!==v)el.style.setProperty(k,v)};
  const flag=(el,cls,on)=>{if(el.classList.contains(cls)!==!!on)el.classList.toggle(cls,!!on)};
@@ -99,7 +99,7 @@ const HUD=(()=>{
      text(count,n);teams[i].gauge=n
     }
     const running=p.sprinting;
-    text(fuelText,p.tired?'回气':p.post?'背身':p.chase&&running?'追防':'冲刺');
+    text(fuelText,p.tired?'回气':p.post?'背身'+(i===seat?' '+ceil(p.post/60)+'s':''):p.chase&&running?'追防':'冲刺');
     flag(bar,'spent',p.tired);flag(bar,'low',!p.tired&&n<25);flag(bar,'running',running&&!p.tired);flag(bar,'back',p.post)
    }
    const label=p.hot?'热手 '+ceil(p.hot/60)+'s':p.energy>=100?'热手就绪':'能量 '+floor(p.energy)+'%';
@@ -162,7 +162,6 @@ const HUD=(()=>{
    flag(actions[3].el,'dry',cost>0&&!H.fit(p,cost)&&!close);
    flag(game,'empty',p.tired);
    flag(game,'posting',post);
-   text(throttle,p.tired?'回气中':post?'背身 '+ceil(p.post/60)+'s':p.sprinting?p.chase?'追防中':'冲刺中':prefs.pace==='auto'?'内走 · 外冲':prefs.pace==='walk'?'行走档':'冲刺档')
   }
   for(const i of [0,3]){
    const a=actions[i].el,charging=meter&&meter.key===a.id;

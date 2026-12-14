@@ -133,7 +133,7 @@ function explain(){
  const done=match?resume:hide;
  const k=(key,word)=>'<kbd>'+key+'</kbd> '+word;
  const rows=[
-  ['WASD','移动 · Shift 冲刺','方向键也能移动。手机固定轮盘轻推走、推到外圈冲，可切换走或冲。停冲后自动回气。'],
+  ['WASD','移动 · Shift 冲刺','方向键也能移动。手机摇杆轻推走、外圈冲。上方图标从左到右是行走、自动、冲刺。'],
   ['J','投篮 / 盖帽','也可用空格。按住投篮，进入绿区时松手。防守等收球再起跳，落后可冲刺追帽。'],
   ['K','变向 / 盯防','贴身点按可摆脱，起跳前点按可虚晃。防守按住自动跟防，站稳能挡直线突破。'],
   ['L','背打 / 背身护球','持球点按切换背身。K 转身，J 翻身或近筐勾手。被站稳顶住会失衡，压力升高就要及时出手或转身。'],
@@ -435,7 +435,7 @@ function updateOfflineLabel(){
  label.textContent=offlineNote;label.disabled=!offlineAction;label.onclick=offlineAction
 }
 function settingsMenu(){
- popup('游戏设置',settingsRow()+'<p>左侧固定轮盘内圈走、外圈冲。上方可锁定行走或冲刺。自动画质不改变判定速度。<br>'+$('#releaseVersion').textContent+'　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
+ popup('游戏设置',settingsRow()+'<p>摇杆上方从左到右是行走、自动、冲刺。自动档轻推走、外圈冲。自动画质不改变判定速度。<br>'+$('#releaseVersion').textContent+'　·　<button id="offlineNote"></button></p><button class="primary" id="doneSettings">完成</button>');
  feedbackMenu();updateOfflineLabel();wire('#doneSettings',hide)
 }
 wire('#settings',settingsMenu);

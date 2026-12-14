@@ -514,11 +514,9 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
 #pad button.dry:not(.locked){filter:grayscale(.82);opacity:.7}
 #pad #shoot.pursuit{outline:3px solid #7dffce;box-shadow:0 0 .85em #6affe0}
 #pad #shoot.pursuit span{color:#7dffce}
-#throttle{position:absolute;pointer-events:none;color:#c0fff4;font:900 max(10px,calc(.103 * var(--stick)))/1.32 var(--font);bottom:4%;padding:.13em .57em .2em;background:#0e162cce;border-radius:1em;white-space:nowrap;letter-spacing:.02em}
 #joystick.boost{border-color:#78ffec;box-shadow:0 0 .65em #40d0f577 inset,0 0 .5em #27fadb8f}
 #joystick.boost #stick{background:radial-gradient(circle at 45% 16%,#faffffee,#68eadfd9 55%,#147c9acc);border-color:#bafff4}
 #game.empty #joystick{border-color:#ff866d}
-#game.empty #throttle{color:#ff9d86}
 #game.posting #joystick{border-color:#66cdff}
 #game:not(.keyboard) #keyHelp{display:none}
 #keyHelp{position:absolute;bottom:var(--low);left:var(--gutter);display:grid;justify-items:start;text-align:left;padding:.67em .93em;gap:.46em;background:linear-gradient(112deg,#0a1229e3,#0e1227ba);border-radius:.63em;border:1px solid #bfc8ff45;box-shadow:0 2px 0 #070b1d70;color:#f2f4ff;font:750 clamp(11px,min(1.15dvmax,1.95dvmin),18px)/1.2 var(--font)}
@@ -553,7 +551,6 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
  #keyHelp{left:calc(var(--gutter) + 1dvmax);font-size:clamp(10px,1.85dvmin,17px);bottom:calc(var(--low) + var(--stick) + 2.27dvmin);padding:.57em .76em;gap:.37em}
  #game[data-mode=rack] #keyHelp{bottom:var(--low)}
  #game.keyboard #pad button kbd{font-size:clamp(11px,calc(var(--d)*.265),23px);top:-.17em;left:-.17em}
- #game.keyboard #throttle{font-size:max(10px,calc(.089 * var(--stick)))}
 }
 @media(max-height:580px),(max-width:580px){
  #sheet:has(#guide){padding:3.5dvmin 2.3dvmax;gap:2dvmin}
@@ -720,19 +717,7 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
 #joystick:after{content:"";position:absolute;inset:10.5%;border:1.5px dashed #aafff1ad;border-radius:50%;pointer-events:none}
 #joystick:before{background:#dbfffaaf}
 #stick{width:42%;height:42%;z-index:1}
-#throttle{z-index:2;bottom:0}
 #pace{display:none}
-@media(pointer:coarse),(any-pointer:coarse),(max-width:900px),(max-height:530px){
- #game:not(.keyboard):not([data-mode=rack]) #pace{
-  position:absolute;bottom:calc(var(--low) + var(--stick) + 2.55dvmin);
-  left:calc(var(--gutter) + .45dvmax);display:flex;gap:2px;padding:3px;background:#060d22cf;
-  border:1px solid #acd4ff55;border-radius:8px;box-shadow:0 3px 6px #02051266}
- #game #pace button{font:900 clamp(11px,calc(.101 * var(--stick)),17px)/1 var(--font);
-  min-width:max(37px,calc(var(--stick) * .341));height:clamp(28px,7.98dvmin,45px);
-  color:#d4e5fb;border-radius:5px;white-space:nowrap}
- #game #pace button[aria-pressed=true]{background:#6af6da;color:#091524;box-shadow:inset 0 -2px #1eadac}
- #game.not-ready #pace button{pointer-events:none}
-}
 #game.watching #touch,#game.watching #tip{display:none}
 #teamLive{position:absolute;z-index:2;top:calc(var(--safe-top) + max(50px,4.52 * var(--score-size)));
  left:50%;transform:translateX(-50%) skew(-6deg);border:1px solid #ffd84e63;
@@ -841,11 +826,26 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
 #touch.arranged #keyHelp,#touch.arranged #pace,#layoutPanel .layoutGear{right:auto;bottom:auto;transform:translate(-50%,-100%)}
 #touch.arranged #keyHelp{font-size:clamp(9px,1.7dvmin,16px);align-items:center;padding:.4em .65em;gap:.3em}
 #touch.arranged #keyHelp:active{transform:translate(-50%,-100%) scale(.97)}
-#game:not(.keyboard):not([data-mode=rack]) #touch.arranged #pace{
- position:absolute;display:flex;gap:2px;padding:3px;border-radius:9px;background:#050921d9;border:1px solid #a6eaff5c
+/* Keep generous touch targets, but only draw the small mode glyphs. */
+#game:not(.keyboard):not([data-mode=rack]) #touch.arranged #pace,
+#layoutPanel .layoutGear .paceIcons{display:flex;gap:2px;padding:4px}
+#touch.arranged #pace{position:absolute}
+#touch.arranged #pace button,#layoutPanel .paceIcons>span{
+ width:clamp(38px,10dvmin,66px);height:clamp(28px,8dvmin,44px);
+ display:grid;place-items:center;background:none;touch-action:none
 }
-#touch.arranged #pace button{font:900 clamp(11px,2.75dvmin,17px)/1 var(--font);min-width:clamp(38px,10dvmin,66px);height:clamp(28px,8dvmin,44px);color:#d4e5fb;border-radius:5px}
-#touch.arranged #pace button[aria-pressed=true]{background:#6af6da;color:#091524;box-shadow:inset 0 -2px #1eadac}
+#touch.arranged #pace svg,#layoutPanel .paceIcons svg{
+ width:clamp(23px,6.6dvmin,34px);height:auto;aspect-ratio:1;box-sizing:border-box;padding:3px;
+ color:#f3fcff;background:#030d21a6;border-radius:50%;box-shadow:0 0 0 1px #b3edff40;
+ transition:opacity .16s
+}
+#touch.arranged #pace [aria-pressed=true] svg,#layoutPanel .paceIcons .chosen svg{
+ color:#072633;background:#75ffdfeb;box-shadow:0 0 0 1px #c5fff3a6,0 1px 4px #03122277
+}
+#touch.arranged #joystick:not(.dragging){opacity:.7}
+#joystick.dragging+#pace button:not(:active):not(:focus-visible) svg{opacity:.22}
+#joystick.dragging+#pace button[aria-pressed=true]:not(:active):not(:focus-visible) svg{opacity:.49}
+#game.not-ready #touch.arranged #pace button{pointer-events:none}
 #game[data-mode=rack] #touch.arranged #joystick,#game[data-mode=rack] #touch.arranged #pad button:not(#shoot){display:none}
 #joystick:after{inset:14%}
 #joystick:before,#layoutPanel [data-control=joystick]:before{
@@ -907,7 +907,9 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
 #layoutPanel [data-control=joystick] span{font-size:clamp(11px,calc(.107 * var(--size)),19px);bottom:0}
 #layoutPanel [data-control][aria-pressed=true]{outline:2px solid var(--gold);outline-offset:4px;box-shadow:0 0 23px #ffc62da8;z-index:2}
 #layoutPanel [aria-pressed=true] span{background:#ffce39;color:#241829}
-#layoutPanel .layoutGear{position:absolute;white-space:nowrap;padding:0 .82em;height:calc(clamp(28px,8dvmin,44px) + 8px);display:flex;align-items:center;background:#071023bd;border:1px solid #91daff44;border-radius:8px;color:#aeece6;font-size:.95em;pointer-events:none}
+#layoutPanel .layoutGear{position:absolute;pointer-events:none}
+#layoutPanel.showLabels .layoutGear .paceIcons{display:none}
+#layoutPanel.showLabels .layoutGear:before{content:"WASD · Shift";display:block;white-space:nowrap;padding:.6em .9em;background:#071023bd;border:1px solid #91daff44;border-radius:8px;color:#aeece6;font-size:.95em}
 #layoutPanel .layoutHint{position:absolute;top:auto;bottom:calc(var(--edge-b) + 1px);left:50%;transform:translateX(-50%);font-size:1em;color:#ffdb72;pointer-events:none;white-space:nowrap;background:#0c1228dd;border-radius:2em;padding:.26em .86em}
 #layoutPanel .layoutHint:empty{display:none}
 @media(max-aspect-ratio:4/3) and (orientation:landscape),(max-width:680px) and (orientation:landscape),(max-height:680px) and (orientation:portrait){

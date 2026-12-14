@@ -158,6 +158,14 @@ const TouchLayout=(()=>{
   const panel=$('#layoutPanel'),canvas=panel.querySelector('canvas'),range=$('#layoutSize');
   const pieces=Object.fromEntries(keys.map(k=>[k,panel.querySelector('[data-control="'+k+'"]')]));
   const gear=panel.querySelector('.layoutGear'),hint=panel.querySelector('.layoutHint');
+  const icons=document.createElement('div');
+  icons.className='paceIcons';
+  for(const b of gears.querySelectorAll('button')){
+   const slot=document.createElement('span');
+   slot.classList.toggle('chosen',b.getAttribute('aria-pressed')==='true');
+   slot.append(b.querySelector('svg').cloneNode(true));icons.append(slot)
+  }
+  gear.append(icons);
   if(inMatch){
    const court=$('#court');
    canvas.width=court.width;canvas.height=court.height;
@@ -172,7 +180,6 @@ const TouchLayout=(()=>{
    const show=mode==='on'||mode==='auto'&&controls.autoKeys();
    panel.classList.toggle('showLabels',show);
    $('#layoutKeys').textContent='键位 '+keyModes[mode];
-   gear.textContent=show?'WASD · Shift':'行走　自动　冲刺';
    const v=draft[selected]?.size||100;
    range.value=v;
    range.style.setProperty('--fill',(v-75)/.7+'%');

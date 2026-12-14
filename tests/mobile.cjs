@@ -22,6 +22,15 @@ async function test(){
    await pg.tap('#level');await check('[data-level="3"]');await pg.tap('[data-level="3"]');
    await pg.tap('#play');await pg.waitForFunction(()=>playing&&state?.frame>0);
    const js=await check('#joystick'),shoot=await check('#shoot');
+   // No caption over the court. The compact glyphs keep their original hit areas.
+   assert.equal(await pg.textContent('#joystick'),'');
+   assert.deepEqual(await pg.locator('#pace button').evaluateAll(buttons=>buttons.map(b=>
+    [b.getAttribute('aria-label'),b.textContent.trim(),!!b.querySelector('svg')])),
+    [['行走','',true],['自动','',true],['冲刺','',true]]);
+   for(const mode of ['walk','auto','sprint']){
+    const r=await check('[data-pace="'+mode+'"]');
+    assert.ok(Math.min(r.width,r.height)>=27.9&&Math.max(r.width,r.height)>=37.9)
+   }
    for(const key of ['burst','rush','skill','heat'])await check('#'+key);
    const cd=await pg.context().newCDPSession(pg);
    const touch=(type,touchPoints)=>cd.send('Input.dispatchTouchEvent',{type,touchPoints});
@@ -46,17 +55,25 @@ async function test(){
    await touch('touchStart',[blank]);
    assert.equal(await pg.evaluate(()=>joystick.classList.contains('dragging')||controls.stick.x!==0),false);
    await touch('touchEnd',[]);
+   await pg.tap('#post');
+   await pg.waitForFunction(()=>/^背身 [1-3]s$/.test(document.querySelector('.team .fuel span').textContent));
+   assert.equal(await pg.textContent('#joystick'),'');
+   await pg.tap('#repeat');await pg.waitForFunction(()=>!state.p[0].post);
    for(const gear of ['walk','sprint','auto']){
     await pg.tap('[data-pace="'+gear+'"]');
+    const chosen='#pace button[aria-pressed=true]';
+    assert.equal(await pg.locator(chosen).getAttribute('data-pace'),gear);
     const move=center(js,3);move[depth]+=(width>height?1:-1)*js.width*(gear==='walk'?.49:.34);
     await touch('touchStart',[move]);
     await pg.waitForFunction(()=>controls.stick.y>.8&&Math.abs(controls.stick.x)<.15);
     assert.equal(await pg.locator('#joystick').evaluate(el=>el.classList.contains('boost')),gear==='sprint');
     assert.equal(await pg.evaluate(()=>joystick.style.transform),'');
+    if(gear==='auto')await pg.waitForFunction(()=>+getComputedStyle(document.querySelector('#pace [aria-pressed=true] svg')).opacity<.6);
     assert.deepEqual(await pg.locator('#joystick').boundingBox(),js);
     await touch('touchCancel',[]);await pg.waitForFunction(()=>controls.stick.y===0)
    }
    await pg.tap('#pause');await pg.waitForFunction(()=>paused);
+   await pg.waitForFunction(()=>+getComputedStyle(document.querySelector('#pace [aria-pressed=true] svg')).opacity===1);
    await check('#resume');await check('#padSize');await pg.tap('#padSize');
    assert.ok((await check('#shoot')).width>shoot.width);
    for(const k of ['burst','rush','skill','heat','joystick'])await check('#'+k);
