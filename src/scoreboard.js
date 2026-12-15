@@ -140,17 +140,19 @@ const HUD=(()=>{
   const post=own&&p.post>0,hook=post&&close&&(player.kg>=103||player.footwork==='post');
   const tired=p.tired||p.stamina<H.FUEL.drive;
   const contact=own&&H.active(s,1-seat)&&Motion.distance(p,q.x,q.y,1.66)<139;
-  const move=own?player.off:player.def;
+  const move=own?H.attackMove(p):player.def;
   const cool=own?p.cd[3]:p.cd[4];
   const fake=own&&p.act?.kind==='shot'&&!p.act.released&&p.z<=0;
   const slam=own&&(ready||close&&(player.dunk<65||!H.fit(p,H.FUEL.dunk)||fence));
-  const name=own?(post?hook?'勾手':'翻身':close&&!rack?'上篮':'投篮'):rebound?'篮板':pursuit?'追帽':'盖帽';
-  button(0,own&&p.secure?'收球':rack?'投篮':name,own||rack?0:p.jumpCd,48,rack||own?3:rebound?'atk':4);
+  const power=own&&H.standingDunk(s,p);
+  const name=own?(power?'强扣':post?hook?'勾手':'翻身':close&&!rack?'上篮':'投篮'):rebound?'篮板':pursuit?'追帽':'盖帽';
+  button(0,own&&p.secure?'收球':rack?'投篮':name,own||rack?0:p.jumpCd,48,power?2:rack||own?3:rebound?'atk':4);
   if(!rack){
    button(1,own?(fake?'虚晃':post?'转身':contact?'摆脱':'变向'):loose?'卡板':'盯防',own?p.cd[0]:0,67,own?1:'block');
    button(2,own?(ready?'扣篮':slam?'上篮':'冲筐'):loose?(H.putbackAvailable(p,b)?'补扣':'抢板'):'抢断',
     own?(slam?0:p.cd[1]):loose?p.jumpCd:p.cd[2],70,own||loose?2:5,own&&ready&&s.phase==='play');
-   button(3,'招牌',cool,move.cd*60,own?(player.id===0||player.id===10?6:Signatures.slams[move.style]?8:player.id===1||player.id===11?7:0):Signatures.defense.cut[move.style]?5:4);
+   flag(actions[3].el,'chain',own&&p.chain>0);
+   button(3,own&&p.chain?'觉醒':'招牌',cool,(own?player.off:player.def).cd*60,own?(player.id===0||player.id===10?6:Signatures.slams[move.style]?8:player.id===1||player.id===11?7:0):Signatures.defense.cut[move.style]?5:4);
    button(4,p.hot?ceil(p.hot/60)+' 秒':'热手',p.hot?0:100-p.energy,100,player.id,p.hot||p.energy>=100);
    button(5,post?'面筐':'背打',own?p.postCd:0,42,'post',post);
    const pivot=actions[5].el;
@@ -226,6 +228,8 @@ const HUD=(()=>{
    const hook=H.rimDistance(p)<186&&(u.kg>=103||u.footwork==='post');
    return cue('K 转身 · J '+(hook?'勾手':'翻身跳投'),'点转身摆脱 · '+(hook?'勾手':'翻身')+'出手')
   }
+  if(own&&p.chain)return cue('I · ','觉醒 · ')+H.attackMove(p).label;
+  if(own&&H.standingDunk(s,p))return cue('J 强扣 · 按住后退 + J 上篮','点强扣 · 后拉摇杆上篮');
   if(own&&H.wall(s,p))return cue('路线被挡 · K 摆脱 / L 背打','路线被挡，点变向或背打');
   if(own&&q.act?.kind==='steal'&&H.active(s,q.side))return cue('K 摆脱 · L 护球','点摆脱或背打护球');
   if(p.tired)return '体力耗尽，回到刻度后可冲刺';

@@ -24,7 +24,7 @@
  const stat=()=>({points:0,shots:0,made:0,threes:0,attempts3:0,blocks:0,dunks:0,layups:0,steals:0,
   rebounds:0,offensive:0,goaltends:0,deflections:0,dunkMisses:0,perfect:0,streak:0,best:0,loss:0,bonus:0});
  const makePlayer=(id,side)=>({
-  id:player(id).id,pick:pick(id),secure:0,limit:100,side,x:0,y:0,z:0,vx:0,vy:0,face:dir(side),pose:'idle',act:null,drive:0,
+  id:player(id).id,pick:pick(id),chain:0,secure:0,limit:100,side,x:0,y:0,z:0,vx:0,vy:0,face:dir(side),pose:'idle',act:null,drive:0,
   cycle:side*PI,drib:.025,guard:false,lookUp:false,prev:0,energy:34,hot:0,cd:[0,0,0,0,0],jumpCd:0,
   fresh:0,burst:0,shield:0,stop:0,ace:0,turn:0,retreat:0,
   trait:0,brake:0,stamina:100,rest:0,tired:false,sprinting:false,chase:0,post:0,postCd:0,stance:0,pressure:0,exposed:0,runTicks:0
@@ -82,7 +82,7 @@
   const p=s.p[i];
   s.owner=s.attack=i;s.shotClock=newClock;s.serial++;s.ball=ball();
   for(const body of s.p){
-   leavePost(body);body.chase=body.exposed=body.runTicks=body.pressure=0;body.sprinting=false;body.stance=0
+   body.chain=0;leavePost(body);body.chase=body.exposed=body.runTicks=body.pressure=0;body.sprinting=false;body.stance=0
   }
   p.buffer=null;p.secure=10;
   p.fresh=93;p.shield=shield;p.drib=0;p.brake=0;
@@ -265,11 +265,18 @@
   const reach=96+power*78+extra+(p.hot?13:0);
   return (reach+(u.trait==='飞'?p.hot?13:9:0))*(.76+.24*clamp((p.stamina-25)/43))
  }
+ // J reads the launch lane. U keeps its longer, deliberate drive range.
+ function standingDunk(s,p,x=0){
+  if(s.mode==='rack'||p.post||p.secure||!fit(p,FUEL.dunk))return false;
+  const u=starOf(p),forward=sign(C.rim[p.side]-p.x)||dir(p.side);
+  return u.dunk>=88&&x*forward>-.45&&abs(p.y)<93&&
+   rimDistance(p)<=min(dunkRange(p),121+(u.dunk-88)*2.5)&&!wall(s,p)
+ }
  function airRange(p,limit){
   return round(min(225,dunkRange(p)+clamp((limit-191)*.22,16,44)))
  }
  function approachRange(p){
-  const kit=F.slams[starOf(p).off.style];
+  const kit=F.slams[attackMove(p).style];
   return kit?min(293,round(kit[1]*.765)+(p.hot?15:0)):0
  }
  function rimDistance(p){return dist(p,C.rim[p.side],0,1.46)}
@@ -414,7 +421,7 @@
   p.vx=p.vy=0;p.pose=kind;p.guard=false;p.drive=0;
   return p.act={kind,form,t:0,n,x:p.x,y:p.y,tx:boundX(tx),ty:boundY(ty)}
  }
- function launchShot(s,p,key,input,buffer=0,post=false){
+ function launchShot(s,p,key,input,buffer=0,post=false,technique=null){
   const u=starOf(p),i=p.side,ahead=sign(C.rim[i]-p.x)||dir(i);
   const special=key==='skill',rack=s.mode==='rack';
   const braked=p.brake>0&&abs(axis(input.x))+abs(axis(input.y))<.15&&!rack;
@@ -423,7 +430,7 @@
   const footwork=p.retreat&&u.footwork==='step';
   const planted=rack||stopShot||p.drive<.22&&(!unsettled||footwork);
   const atRim=!rack&&rimDistance(p)<186;
-  let style=special?u.off.style:atRim?((p.x-C.rim[i])*dir(i)>-64||abs(p.y)>103?'scoop':'lay'):
+  let style=special?(technique||u.off).style:atRim?((p.x-C.rim[i])*dir(i)>-64||abs(p.y)>103?'scoop':'lay'):
    (['air','fade'].includes(u.form)&&value(p)===2?'lean':u.form==='high'?'high':'jump');
   p.face=ahead;
   let delay=0,reach=0,lane=0,rise=41,tempo=u.release,form='jump',loft=0;
@@ -510,7 +517,7 @@
   const lay=style==='lay'||style==='scoop'||a.motion==='finish';
   const start=M.held(p,s.frame);
   const hoop=C.rim[i],face=sign(hoop-start.x)||dir(i);
-  const glass=p.id===25&&(a.style==='glass'||r.mid&&abs(p.y)>46);
+  const glass=style==='window'||p.id===25&&(a.style==='glass'||r.mid&&abs(p.y)>46);
   const bank=(style==='lay'||lay&&style==='lin'||glass)&&(hoop-start.x)*dir(i)>12;
   const board=hoop+dir(i)*39;
   let tx=hoop+face*off;
@@ -561,7 +568,7 @@
   const motion=F.progress(a,foot,u);
   p.x=mix(a.x,a.tx,motion);p.y=mix(a.y,a.ty,motion);
   if(t<a.delay)p.y=boundY(p.y+a.shift*F.lateral(a,foot));
-  if(['hesitate','luka'].includes(a.style)&&t<a.delay)p.x=boundX(p.x+41*p.face*bell(t/a.delay));
+  if(['hesitate','luka','snap3','sway3','upUnder'].includes(a.style)&&t<a.delay)p.x=boundX(p.x+41*p.face*bell(t/a.delay));
   const launch=a.delay+round(short*.33);
   if(t<=launch){a.fromX=p.x;a.fromY=p.y}
   if(a.delay&&t===a.delay){a.fromX=p.x;a.fromY=p.y}
@@ -617,13 +624,23 @@
   const angle=clamp((abs(a.y)-61)/107);
   const reach=clamp((a.distance-108)/108);
   const lane=clamp((u.finish-62)/38);
-  const bonus=(a.special?.035:0)+(p.hot?.027:0)+(a.putback?.02:0);
+  // A tip slam starts with the ball already high. Reward winning the board
+  // without erasing a committed challenge or a properly timed hand block.
+  if(a.putback){
+   const glass=clamp((u.board-65)/35),power=.64*talent+.36*glass;
+   const defender=s.p[1-p.side],vertical=jump(defender.act);
+   const contest=crowd*(.46-.19*power+(vertical?.13:defender.guard?.055:0));
+   const quality=.838+.15*power+.035*lane+(p.hot?.015:0);
+   return clamp(min(.988,quality)-contest-.072*reach-.055*angle-.095*fatigue,.17,.988)
+  }
+  const bonus=(a.special?.035:0)+(p.hot?.027:0);
   const open=(u.trait==='力'?p.hot?.74:.72:.70)+talent*.19+lane*.066+bonus;
   const edge=leverage(p,s.p[1-p.side]);
   const penalty=crowd*(.63-.15*talent-.11*edge)+(a.special?.141:.093)*reach+angle*.12+fatigue*.174;
-  return clamp(open-penalty,.095,.961)
+  const close=clamp((151-a.distance)/51)*clamp((u.dunk-83)/14);
+  return clamp(open-penalty+close*(.042+.047*crowd),.095,.961+.019*close)
  }
- function startDunk(s,p,form,special=false,putback=false){
+ function startDunk(s,p,form,special=false,putback=false,combo=''){
   const cost=putback?16:special?FUEL.skill:FUEL.dunk;
   if(!fit(p,cost)||(!putback&&wall(s,p))){
    if(rimDistance(p)<=193){
@@ -638,11 +655,13 @@
   const i=p.side,hoop=C.rim[i],f=dir(i),u=starOf(p);
   if((p.x-hoop)*f>0)form='reverse';
   const rev=form==='reverse'||form==='lob';
-  const contact=clamp(round(24+abs(p.x-hoop)*.038+(rev?5:0)),25,45);
+  const gather=combo?clamp((u.kg-106)*.12,-3,5)+(combo==='wheel'?4:combo==='powerRoll'?2:0):0;
+  const contact=clamp(round((putback?17:24)+abs(p.x-hoop)*.038+(rev?5:0)+gather),putback?19:25,45);
   p.face=f;
   const a=moveStart(p,'dunk',contact+25,form,hoop+(rev?53:-55)*f,0);
   const power=clamp((u.dunk-52)/50);
   const rise=clamp(114+(power-.7)*18-(u.height-1)*126+(p.hot?9:0),92,133);
+  if(combo)a.combo=combo;
   Object.assign(a,{rim:hoop,dir:f,reverse:rev,turn:round(.64*contact),contact,rise,putback,special,fromZ:p.z,legs,crowd,distance});
   p.shield=p.id===10&&p.hot?8:0;p.cd[1]=max(p.cd[1],74);
   emit(s,'takeoff',i,p,{style:form,special,putback})
@@ -723,6 +742,9 @@
    emit(s,'pivot',i,p,{tag:counter?'闪过抢断':spin?'转身摆脱':'变向摆脱'})
   }
   p.face=f;p.shield=max(p.shield,readSpin?4:strong?12:cross?12:7);
+  // Arm only on a deliberate dribble move. Being stopped, shooting and
+  // possession changes clear the route, including delayed network presses.
+  p.chain=cross&&!readSpin&&Cards[p.pick]?.chain&&!p.cd[3]?90:0;
   if(cross){
    const quick=p.hot&&[5,16,22,28,29,34].includes(p.id);
    p.cd[0]=quick?(p.id===34?22:31):(u.id===16?39:74-round((u.handle-70)*.73));
@@ -747,7 +769,7 @@
   if(d.finish&&s.owner===p.side&&rimDistance(p)<=radius&&d.t>(d.sway?d.n*.65:4)){
    if(soft)return layup(s,p,starOf(p).dunk>=65);
    const form=d.specialForm||(d.strong?d.form:starOf(p).takeoff);
-   startDunk(s,p,form,d.strong);return
+   startDunk(s,p,form,d.strong,false,d.combo);return
   }
   if(d.t>=d.n){
    if(d.finish&&rimDistance(p)<186)return layup(s,p,starOf(p).dunk>=65);
@@ -761,31 +783,36 @@
   p.cd[0]=46;p.shield=max(10,p.shield);
   emit(s,'fake',p.side,p)
  }
+ function attackMove(p){
+  return p.chain&&Cards[p.pick]?.chain||starOf(p).off
+ }
  function skillCost(p){
-  const slam=F.slams[starOf(p).off.style];
+  const slam=F.slams[attackMove(p).style];
   return !slam?0:FUEL.skill+(rimDistance(p)>airRange(p,slam[0])?FUEL.drive:0)
  }
  function attackingSkill(s,p,input,buffer){
-  const u=starOf(p),move=u.off;
+  const u=starOf(p),move=attackMove(p),chain=!!p.chain;
   const style=move.style,dist=rimDistance(p);
   if(F.slams[style]&&!fit(p,skillCost(p))){
-   if(dist<186)return layup(s,p,true);
+   if(dist<186){p.chain=0;return layup(s,p,true)}
    emit(s,'spent',p.side,p);return
   }
-  p.cd[3]=move.cd*60;
-  emit(s,'special',p.side,p,{defense:false});
+  const range=approachRange(p);
+  p.cd[3]=u.off.cd*60;p.chain=0;
+  emit(s,'special',p.side,p,{defense:false,chain,tag:move.label});
   if(style==='air'&&dist<airRange(p,303)&&fit(p,FUEL.skill))return startDunk(s,p,'glider',true);
-  if(shootingSkills.includes(style))return launchShot(s,p,'skill',input,buffer);
+  if(shootingSkills.includes(style))return launchShot(s,p,'skill',input,buffer,false,move);
   const [base,,form,sway]=F.slams[style];
   const limit=airRange(p,base);
-  if(rimDistance(p)<=limit)return startDunk(s,p,form,true);
+  if(rimDistance(p)<=limit)return startDunk(s,p,form,true,false,chain?style:'');
   dash(s,p,'rim',input);
   const a=p.act;
+  if(chain)a.combo=style;
   a.specialForm=form;a.strong=true;a.sway=sway*(sign(input.y)||(p.y>0?-1:1));
   a.n=style==='crush'?29:style==='greek'?27:style==='flashdrive'?21:25;
   a.form=style;a.radius=limit;
   p.shield=min(16,p.hot&&p.id===10?16:10);
-  a.tx=boundX(p.x+p.face*clamp(abs(C.rim[p.side]-p.x)-90,0,approachRange(p)))
+  a.tx=boundX(p.x+p.face*clamp(abs(C.rim[p.side]-p.x)-90,0,range))
  }
  // Reach is evaluated in court space, using the same animated wrist as the renderer.
  function leap(s,p,form='',putback=false){
@@ -1261,7 +1288,7 @@
     if(was<66&&p.pressure>=66)emit(s,'pressure',i,p)
    }else p.pressure=max(0,p.pressure-1.12);
    if(p.pressure>=100||p.tired){
-    leavePost(p,80);p.stop=12;p.shield=0;p.exposed=31;p.turn=0;
+    leavePost(p,80);p.chain=0;p.stop=12;p.shield=0;p.exposed=31;p.turn=0;
     emit(s,'stand',1-i,q)
    }
   }
@@ -1307,7 +1334,7 @@
  }
  function cool(s,p){
   for(let n=0;n<5;n++)if(p.cd[n])p.cd[n]--;
-  for(const k of ['secure','hot','fresh','jumpCd','shield','burst','stop','ace','turn','retreat'])if(p[k]>0)p[k]--;
+  for(const k of ['chain','secure','hot','fresh','jumpCd','shield','burst','stop','ace','turn','retreat'])if(p[k]>0)p[k]--;
   if(p.post===1||p.tired||s.owner!==p.side)leavePost(p,42);
   if(p.post)p.post--;
   if(p.postCd)p.postCd--;
@@ -1369,6 +1396,7 @@
    clear(p)
   }
   if(!p.act&&intent){
+   if(intent.key!=='skill')p.chain=0;
    const {key:k,x,y}=intent,delay=s.frame-intent.since;
    const event={...input,x,y};
    if(intent.up!=null)event.up={[k]:intent.up};
@@ -1378,7 +1406,8 @@
     else if(p.id===23&&s.owner<0){p.cd[4]=360;leap(s,p,'box',true);emit(s,'special',i,p,{defense:true})}
     else defenseSkill(s,p)
    }else if(k==='shoot'){
-    if(carrying)launchShot(s,p,'shoot',event,delay,!!p.post);
+    if(carrying&&standingDunk(s,p,x))startDunk(s,p,starOf(p).takeoff);
+    else if(carrying)launchShot(s,p,'shoot',event,delay,!!p.post);
     else if(!p.jumpCd)leap(s,p);
     else if(p.jumpCd<9)p.buffer=intent
    }else if(k==='rush'&&!rack){
@@ -1455,5 +1484,5 @@
   return s
  }
  globalThis.Hoops=Object.freeze({create,step,resetGym,active,meter,rating,contact,dunkRange,rimDistance,canDunk,
-  FUEL,canScore,protection,touches,validTarget,rules,fit,wall,putbackAvailable,approachRange,defenseAt,rimPressure,dunkOdds,airRange,skillCost,value,buttons,rackSpots,gymSpots,shootingSkills});
+  FUEL,attackMove,standingDunk,canScore,protection,touches,validTarget,rules,fit,wall,putbackAvailable,approachRange,defenseAt,rimPressure,dunkOdds,airRange,skillCost,value,buttons,rackSpots,gymSpots,shootingSkills});
 })();

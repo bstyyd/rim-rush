@@ -2,7 +2,7 @@
 // either side. Spectators only receive confirmed snapshots and never send inputs.
 globalThis.Teams=(()=>{
  'use strict';
- const revision = '3.1.0-5da60b9a346e';
+ const revision = '3.2.0-32d2e9257a2e';
  // An older open tab may have acquired a new service worker between
  // first paint and its first team invitation. Never mix the two builds.
  if(revision!==Rooms.revision)return {active:false,bench:false,stale:true};
@@ -226,11 +226,11 @@ globalThis.Teams=(()=>{
    '<button data-hero="'+p.id+'" aria-pressed="'+(p.id===mine)+'">'+avatar(p.id)+'<b>'+p.title+'</b>'+
    '<span>外防 '+p.perimeter+' · 内防 '+p.interior+'</span></button>').join('')+
    '</div><div class="teamPages"><button data-page="'+(page+count-1)%count+'">‹ 上一页</button>'+
-   '<button id="teamFind">找球员　'+(page+1)+' / '+count+'</button>'+
+   '<button id="teamFind">球星库　'+(page+1)+' / '+count+'</button>'+
    '<button data-page="'+(page+1)%count+'">下一页 ›</button></div>');
-  wire('#teamFind',()=>findPlayer(mine,id=>{action({t:'pick',pick:id});sound('select')},()=>pick(page)));
+  wire('#teamFind',()=>findPlayer(mine,id=>{rememberPick(id);action({t:'pick',pick:id});sound('select')},()=>pick(page)));
   for(const b of sheet.querySelectorAll('[data-hero]'))b.onclick=()=>{
-   action({t:'pick',pick:+b.dataset.hero});sound('select');hide()
+   rememberPick(+b.dataset.hero);action({t:'pick',pick:+b.dataset.hero});sound('select');hide()
   };
   for(const b of sheet.querySelectorAll('[data-page]'))b.onclick=()=>pick(+b.dataset.page)
  }

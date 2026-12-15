@@ -125,12 +125,18 @@ async function verify(){
   await both(pg=>pg.waitForFunction(()=>choices[0]===281&&choices[1]===2));
   await guest.pressButton('#find');await guest.fill('#lookup','文班');await guest.pressButton('#found button:first-of-type');
   await both(pg=>pg.waitForFunction(()=>choices[0]===281&&choices[1]===40));
+  await guest.pressButton('.plate.right .edition');
+  await both(pg=>pg.waitForFunction(()=>choices[0]===281&&choices[1]===191));
   await host.pressButton('#play');await guest.pressButton('#play');
   await both(pg=>pg.waitForFunction(()=>playing&&session===2&&state.owner===1&&state.frame>=1));
-  for(const pg of pages)assert.deepEqual(await pg.evaluate(()=>state.p.map(p=>p.pick)),[281,40]);
+  for(const pg of pages)assert.deepEqual(await pg.evaluate(()=>state.p.map(p=>p.pick)),[281,191]);
   console.log('Peak Miller vs Wembanyama confirmed on both sides.');
-  await guest.playKey('#shoot','j');
+  await guest.playKey('#burst','k');
+  await guest.waitForFunction(()=>state.p[1].chain>0&&document.querySelector('#skill.chain'));
+  await guest.playKey('#skill','i');
   await both(pg=>pg.waitForFunction(()=>state.release?.side===1));
+  for(const pg of pages)assert.equal(await pg.evaluate(()=>state.release.style),'tower');
+  console.log('Guest crossover and awakening release confirmed by both devices.');
   await guest.pressButton('#pause');await guest.pressButton('#quit');
   await host.waitForFunction(()=>!linked&&!playing);
   assert.deepEqual(errors,[]);console.log('Rematch, switched opening possession, shot and disconnect passed.')

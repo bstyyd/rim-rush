@@ -93,13 +93,13 @@
   a.hip[1]-=(cross?23:12)*r;
   a.hip[0]+=7*r;
   a.yaw=.55*sin(t*2*PI);
-  if(s==='spin'){
+  if(s==='spin'||s==='powerRoll'){
    a.yaw=-.96*cos(t*PI*1.29);
    a.tilt=-.13*r;a.lean-=.15*r;
    a.back[0]+=38*r;a.front[1]+=20*r
   }
   if(s==='crush'){a.yaw=-.93*r;a.lean=-.28*r}
-  if(s==='flashdrive'||s==='greek')a.yaw=.92*sin(t*2*PI);
+  if(s==='flashdrive'||s==='greek'||s==='reverseCut')a.yaw=.92*sin(t*2*PI);
   a.back[0]-=17*r;a.front[0]+=19*r;
   const z=16+abs(cos(t*PI*(cross?1:2))) * (cross?60:77);
   const x=cross?mix(-53,68,ease(t)):-45+98*ease(t);
@@ -115,7 +115,7 @@
   const prep=start?ease(g.t/start):1;
   const shot=clamp((g.t-start)/center),float=m==='runner'||m==='finish',hook=m==='hook'||m==='pivot';
   const high=style==='turn'||m==='high'||style==='high'||u.form==='high';
-  const fade=['fade','double','fake','knee','sombor'].includes(m);
+  const fade=style==='pivotFade'||['fade','double','fake','knee','sombor'].includes(m);
   const lift=ease((shot-.12)/.87);
   const finish=g.released?ease(g.after/13):0;
   const reaching=g.released||g.gathered;
@@ -139,8 +139,9 @@
     setBall(a,[31+twist*36,117+22*abs(twist)],0,true);
     a.near[1]-=13;return
    }
-   if(style==='turn'||style==='phantom'){
+   if(style==='pivotFade'||style==='turn'||style==='phantom'){
     a.yaw=(style==='turn'?-1:1)*bell(g.t/start);
+    if(style==='pivotFade')a.yaw=-1.07*sin(prep*PI*1.8)*bell(prep);
     a.hip[1]-=10*bell(prep);a.lean=-.09;
     setBall(a,[30+26*sin(prep*PI),121+15*prep],0,true);
     a.near[1]-=15;a.tilt=-.075;
@@ -185,8 +186,13 @@
    pos[0]-=64*bell(t);pos[1]-=18*bell(t);
    a.far=[76,132+28*t]
   }
+  if(style==='wrongfoot'&&float){
+   a.front=lerp(a.front,[27,16,.83],t);
+   a.back=lerp(a.back,[40,61,.3],t);
+   a.yaw=-.53*t;a.lean-=.16*t
+  }
   if(m==='finish'){
-   const scoop=style==='jelly'||style==='scoop'||style==='rose'||p.id===12;
+   const scoop=style==='switch'||style==='jelly'||style==='scoop'||style==='rose'||p.id===12;
    const pull=scoop?bell(t**1.24):0;
    pos[0]-=69*pull;pos[1]-=38*pull;
    a.lean+=.18*pull;a.yaw=-.68*pull;
@@ -236,6 +242,16 @@
    // continues on the same arc while the player's local x axis changes sign.
    bx=p.face===d.dir?36:-36;bz=137+109*ease(t*1.37)
   }else{bx=mix(47,15,ease(t*1.6));bz=mix(117,267,ease(t*1.7))}
+  if(d.combo==='powerRoll'){
+   // Gather outside the shoulder, then bring both hands up as the torso unwinds.
+   const twist=bell(clamp(t/.76));
+   bx-=48*twist;bz-=21*twist;a.yaw-=1.03*twist;
+   a.front[1]+=21*twist;a.back[0]+=29*twist;a.lean-=.21*twist
+  }else if(d.combo==='wheel'&&!reverse){
+   a.lean-=.23*rise;a.back[0]-=16*rise;a.front[1]+=18*rise
+  }else if(d.combo==='reverseCut'){
+   const cradle=bell(clamp(t/.59));bz-=42*cradle;a.front[1]+=22*cradle
+  }
   const rim=local(p,d.rim,C.height+11),grip=local(p,d.rim,C.height+1);
   let pos=lerp([bx,bz],rim,k);
   if(t>.55)pos[1]+=bell((t-.55)/.45)*23;

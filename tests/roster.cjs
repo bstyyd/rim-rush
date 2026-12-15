@@ -29,11 +29,27 @@ async function run(){
   await pg.tap('#resume');await pg.waitForTimeout(250);
   await pg.tap('#pause');await pg.tap('#allSound');assert.equal(await pg.getAttribute('#allSound','aria-pressed'),'false');
   await pg.tap('#quit');
-  await pg.tap('#find');
-  for(const [query,id] of [['利指导',56],['阿联',94],['摇指禁区',112],['暗炎战斧',0],['Reggie Miller',130],['#00',145]]){
+  await pg.tap('#mine');await pg.tap('#find');
+  assert.equal(await pg.locator('.scoutCard').count(),153);
+  await pg.tap('[data-tab="4"]');
+  await pg.selectOption('#order','dunk');
+  assert.equal(await pg.innerText('.scoutCard:first-child i'),'100');
+  await pg.tap('[data-player="15"]');
+  await pg.tap('#favorite');await pg.tap('[data-tab="1"]');
+  assert.equal(await pg.locator('.scoutCard').count(),1);
+  assert.match(await pg.innerText('#skillPair'),/鲨鱼翻江/);
+  await pg.tap('#favorite');
+  assert.equal(await pg.locator('#scout:visible').count(),0);
+  await pg.tap('[data-tab="0"]');await pg.selectOption('#order','');
+  for(const [query,id] of [['利指导',56],['阿联',94],['摇指禁区',112],['暗炎战斧',0],['Reggie Miller',130],['#00',145],['绕切秒投',130]]){
    await pg.fill('#lookup',query);
    assert.equal(await pg.locator('#found [data-card="'+id+'"]').count(),1,query)
   }
+  await pg.tap('#found button:last-child');
+  await pg.tap('.plate:not(.right) .edition');
+  assert.equal(await pg.evaluate(()=>choices[0]),130);
+  await pg.tap('#find');await pg.tap('[data-tab="2"]');
+  assert.equal(await pg.getAttribute('.scoutCard:first-child','data-player'),'130');
   await pg.tap('.x');
   await pg.tap('#categories button:nth-child(6)');assert.equal(await pg.locator('.pick').count(),10);
   await pg.tap('#categories button:first-child');
@@ -48,6 +64,16 @@ async function run(){
    await pg.setViewportSize({width,height});
    const misfit=await pg.evaluate(()=>{
     const bad=[];
+    findPlayer(15,()=>{});
+    const el=sel=>document.querySelector(sel);
+    const a=el('.scoutCard'),b=el('[data-player="15"]');
+    if(a.clientHeight<66||b.offsetTop<a.offsetTop+a.clientHeight)bad.push('cards collapsed');
+    if(el('#scout').scrollHeight>el('#scout').clientHeight+1)bad.push('profile clipped');
+    if(innerWidth>innerHeight)for(const key of ['.x','#found button','#found button:last-child','#favorite','#browseTabs button']){
+     const r=el(key).getBoundingClientRect();
+     if(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')!==el(key))bad.push(key+' covered')
+    }
+    hide();
     for(const u of roster){
      moves(u.id);
      if(modal.scrollHeight>modal.clientHeight+1||modal.scrollWidth>modal.clientWidth+1||

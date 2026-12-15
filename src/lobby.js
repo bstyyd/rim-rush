@@ -113,7 +113,7 @@ function moves(id,side=editSide){
  popup(p.full+(p.prime?' · 巅峰觉醒':p.mask?' · '+p.mask:''),'<div class="bio" style="--team:'+p.color+'">'+
   '<div class="playerModel"><b>'+p.role+'</b><canvas id="model"></canvas><div>'+infoOf(p)+'</div></div>'+
   '<div class="insight"><div class="ratings">'+stat+'</div>'+
-  skill('天赋',p.passive,p.tip)+skill('进攻',p.off.label,p.off.description,p.off.cd)+
+  (p.chain?skill('觉醒',p.chain.label,'变向后接招牌 · '+p.chain.description):skill('天赋',p.passive,p.tip))+skill('进攻',p.off.label,p.off.description,p.off.cd)+
   skill('防守',p.def.label,p.def.description,p.def.cd)+skill('热手',p.heat.label,p.heat.description,9)+'</div></div>'+
   '<div class="buttons"><button class="secondary" id="backBio">返回选人</button><button class="secondary" id="compare">身高对比</button><button class="secondary" id="watchPlay">'+icon('play')+'招牌演示</button>'+practice+'</div>');
  wire('#backBio',hide);wire('#compare',()=>comparePlayers(side));
@@ -135,11 +135,11 @@ function explain(){
  const k=(key,word)=>'<kbd>'+key+'</kbd> '+word;
  const rows=[
   ['WASD','移动 · Shift 冲刺','方向键也能移动。手机摇杆轻推走、外圈冲。上方图标从左到右是行走、自动、冲刺。'],
-  ['J','投篮 / 盖帽','也可用空格。轻点自动投，按住在绿区松手。三分要站稳、拉开空位。防守等收球再起跳。'],
+  ['J','投篮 / 盖帽','也可用空格。轻点自动投，按住在绿区松手。扣将近筐空位强扣，后拉上篮。等收球再盖。'],
   ['K','变向 / 盯防','点按摆脱，起跳前可虚晃。按住盯防能封路。被过后松开方向，继续按住会消耗体力追防。'],
   ['L','背打 / 背身护球','持球点按背打，大个能顶开小个。K 转身，J 翻身或近筐勾手。压力高时及时出手或转身。'],
   ['U','冲筐 / 抢断','体力足、近筐、路线空才能扣，强起可能扣飞。防守绕到侧面，等低运球或失衡再掏。'],
-  ['I','招牌动作','随球权切换进攻和防守招牌，冷却各自计算。跳投类招牌也可以按住精投。'],
+  ['I','招牌动作','觉醒球员持球变向后 1.5 秒内接招牌可连招，共用进攻冷却。防守招牌独立。'],
   ['O','热手','金色能量满后开启 9 秒。青条显示体力 / 上限，走动能回气。消耗越多，上限越低，后段回得越慢。'],
   ['K + J','篮板','K 卡位，J 摘板。收球后松开再按 J 投篮。进攻篮板可用 U 尝试补扣。']
  ];
@@ -296,10 +296,15 @@ function refresh(){
  $('#plates').innerHTML=choices.map((id,i)=>{
   const p=roster[id];return '<div class="plate '+(i?'right':'')+'"><button class="identity" aria-label="选择'+tags[i]+'球员"><i>'+tags[i]+'</i><b>'+p.name+'</b></button>'+
   '<div class="ename"><strong>'+(p.no!==''?'#'+p.no:p.team)+'</strong>'+p.en+'</div>'+
-  '<button class="moves" aria-label="'+p.title+'技能">'+icon('bolt')+(p.mask||p.prime?'觉醒 · ':'')+p.off.label+'　›</button></div>';
+  '<div class="editionTools"><button class="edition" aria-label="切换'+p.name+'形态" aria-pressed="'+!!p.chain+'"'+(linked&&i!==seat?' disabled':'')+'>'+(p.chain?'★ 觉醒':'⇄ 常规')+'</button>'+
+  '<button class="moves" aria-label="'+p.title+'技能">'+icon('bolt')+p.off.label+' ›</button></div></div>';
  }).join('');
  document.querySelectorAll('.plate').forEach((el,i)=>{
   el.querySelector('.identity').onclick=()=>chooseSide(i);
+  el.querySelector('.edition').onclick=()=>{
+   if(linked&&i!==seat)return;
+   editSide=i;select(otherEdition(choices[i]));focusPlayer();cards()
+  };
   el.querySelector('.moves').onclick=()=>moves(choices[i],i);
  });
  cards();
@@ -327,7 +332,7 @@ function chooseSide(side){
 function select(id){
  if(ready[seat])return toast('请先取消准备');
  if(!linked&&choices[1-editSide]===id)choices[1-editSide]=choices[editSide];
- choices[editSide]=id;sound('select');refresh();
+ rememberPick(id);choices[editSide]=id;sound('select');refresh();
  document.querySelectorAll('.star')[editSide].classList.add('next');
  if(linked)conn.send({t:'pick',id})
 }
@@ -455,11 +460,32 @@ function settingsMenu(){
 }
 wire('#settings',settingsMenu);
 wire('#mine',()=>chooseSide(0));wire('#rival',()=>chooseSide(1));
-// Search pairs each regular card with its peak edition without fetching every face.
+// Pair the two editions without depending on the order of the card strip.
+const primes=new Map([[0,10],[1,11]]);
+for(const p of roster)if(p.prime)primes.set(p.source,p.id);
+const regular=new Map([...primes].map(([a,b])=>[b,a]));
+const basePick=id=>regular.get(id)??id;
+const otherEdition=id=>regular.get(id)??primes.get(id);
+function savedPicks(key){
+ try{
+  const list=JSON.parse(localStorage.getItem('rim-'+key));
+  if(Array.isArray(list))return [...new Set(list.filter(id=>primes.has(id)))]
+ }catch{}
+ return []
+}
+const favorites=new Set(savedPicks('stars')),recent=savedPicks('recent');
+function storePicks(key,items){
+ try{localStorage.setItem('rim-'+key,JSON.stringify([...items]))}catch{}
+}
+function rememberPick(id){
+ id=basePick(id);
+ if(!primes.has(id))return;
+ const idx=recent.indexOf(id);if(idx>=0)recent.splice(idx,1);
+ recent.unshift(id);recent.length=Math.min(16,recent.length);
+ storePicks('recent',recent)
+}
 wire('#find',()=>findPlayer(choices[editSide],id=>{select(id);focusPlayer();cards()}));
 function findPlayer(active,choose,exit=hide){
- const primes=new Map([[0,10],[1,11]]);
- for(const p of roster)if(p.prime)primes.set(p.source,p.id);
  const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f\s·.'’#-]/g,'').toLowerCase();
  const aliases={0:'老詹 詹皇 LBJ',1:'黑曼巴',2:'克莱 佛祖',3:'阿德',4:'泡椒 PG13',5:'SGA',6:'浓眉 AD',9:'狼王',
   12:'飞人 MJ',13:'萌神 小学生',14:'大姚',15:'大鲨鱼',16:'答案 AI',17:'麦迪 TMac',18:'死神 KD',19:'大胡子',
@@ -469,24 +495,110 @@ function findPlayer(active,choose,exit=hide){
  const list=roster.filter(p=>primes.has(p.id)).map(p=>{
   const prime=roster[primes.get(p.id)];
   const terms=[p.name,p.full,p.en,p.team,p.off.label,p.def.label,p.passive,p.heat.label,
-   prime.off.label,prime.def.label,prime.passive,aliases[p.id]||''];
+   prime.off.label,prime.def.label,prime.passive,prime.chain.label,aliases[p.id]||''];
   return [p,terms.map(normalize).join('|')]
  });
- popup('球星图鉴 · '+list.length+' 人','<input id="lookup" type="search" placeholder="姓名、英文、球队、号码或招牌技" autocomplete="off" aria-label="搜索球星"><div id="found"></div>',exit);
- const input=$('#lookup'),results=$('#found');
- const update=()=>{
-  const query=normalize(input.value);
-  const option=(id,kind)=>'<button data-card="'+id+'" aria-pressed="'+(active===id)+'">'+kind+'</button>';
-  results.innerHTML=list.filter(([p,key])=>/^\d+$/.test(query)?String(p.no)===query:key.includes(query)).map(([p])=>
-   '<div><span><b>'+p.full+'</b><small>'+p.team+' '+p.no+'　'+p.off.label+'</small></span>'+
-   option(p.id,'常规')+option(primes.get(p.id),'觉醒')+'</div>').join('')||'<p>没有匹配的球员</p>';
-  results.scrollTop=0
+ const filters=[
+  ['全部',()=>true],['★ 收藏',p=>favorites.has(p.id)],['最近',p=>recent.includes(p.id)],
+  ['射手',groups[1][1]],['扣将',p=>p.dunk>=92],['后卫',groups[2][1]],['锋线',groups[3][1]],
+  ['内线',groups[4][1]],['防守',p=>p.perimeter>=90||p.interior>=92]
+ ];
+ const sorts=[['','默认排序'],['dunk','扣篮'],['three','三分'],['mid','中投'],['board','篮板'],['block','盖帽'],
+  ['handle','控球'],['pace','速度'],['interior','内防'],['perimeter','外防'],['cm','身高']];
+ popup('球星库','<div id="library">'+
+  '<header><strong>球星库 <i></i></strong><input id="lookup" type="search" placeholder="球员 / 球队 / 号码 / 招式" autocomplete="off" aria-label="搜索球星">'+
+  '<select aria-label="排序" id="order">'+sorts.map(([key,label])=>'<option value="'+key+'">'+label+(key?' ↓':'')+'</option>').join('')+'</select></header>'+
+  '<div class="catalog"><div id="browseTabs">'+filters.map(([name],i)=>'<button data-tab="'+i+'">'+name+'</button>').join('')+'</div>'+
+  '<div id="gridPlayers" aria-label="球员名单"></div></div>'+
+  '<aside id="scout"><div class="profileHead"><span><b></b><small></small></span><button id="favorite" aria-label="收藏球员"></button></div>'+
+  '<div id="scoutArt"><i></i><canvas width="324" height="388"></canvas><section></section></div>'+
+  '<div id="skillPair"></div><div id="found"></div></aside></div>',exit);
+ const input=$('#lookup'),order=$('#order'),grid=$('#gridPlayers'),pane=$('#scout'),results=$('#found'),tabs=$('#browseTabs');
+ const star=$('#favorite'),art=$('#scoutArt'),canvas=art.querySelector('canvas'),ctx=canvas.getContext('2d');
+ let category=0,focus=basePick(active),actor=null,prior=0;
+ const lazy='IntersectionObserver' in window?new IntersectionObserver(entries=>{
+  for(const e of entries)if(e.isIntersecting&&grid.contains(e.target)){
+   e.target.src=faceAt(+e.target.dataset.head).src;lazy.unobserve(e.target)
+  }
+ },{root:grid,rootMargin:'40px'}):null;
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ // One dribbling model at a time. Grid cards use only visible head thumbnails.
+ function draw(t){
+  if(!canvas.isConnected||!actor)return;
+  const h=starOf(actor).height;
+  actor.drib=(t/28+.045)%1;
+  ctx.clearRect(0,0,324,388);ctx.save();ctx.translate(151,361);ctx.scale(1.79/h,1.79/h);
+  ctx.fillStyle='#0908129e';ctx.beginPath();ctx.ellipse(0,-2,78,11,0,0,Math.PI*2);ctx.fill();
+  Athletes.draw(ctx,actor,t,faceAt(focus),true);ctx.restore()
+ }
+ function animate(now){
+  if(!canvas.isConnected)return;
+  if(!document.hidden&&now-prior>48){draw(now*.06);prior=now}
+  drawing=requestAnimationFrame(animate)
+ }
+ function highlight(p){
+  focus=p.id;const peak=roster[primes.get(focus)],chain=peak.chain;
+  grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+  grid.querySelector('[data-player="'+focus+'"]')?.setAttribute('aria-pressed','true');
+  pane.hidden=false;pane.style.setProperty('--club',p.color);
+  $('.profileHead b').textContent=p.full;
+  $('.profileHead small').textContent=infoOf(p);
+  star.textContent=favorites.has(focus)?'★':'☆';star.setAttribute('aria-pressed',String(favorites.has(focus)));
+  art.querySelector('i').textContent=p.no!==''?p.no:'PG';
+  const traits=[['three','三分'],['mid','中投'],['dunk','扣篮'],['pace','速度'],['interior','内防'],['perimeter','外防'],['board','篮板'],['block','盖帽']];
+  if(order.value&&!traits.some(t=>t[0]===order.value))traits.push(sorts.find(t=>t[0]===order.value));
+  traits.sort(([a],[b])=>a===order.value?-1:b===order.value?1:p[b]-p[a]);
+  art.querySelector('section').innerHTML=traits.slice(0,3).map(([k,l])=>'<div><span>'+l+'</span><b>'+p[k]+'</b></div>').join('');
+  $('#skillPair').innerHTML='<div><span>招牌</span>'+p.off.label+'<small> / '+p.def.label+'</small></div>'+
+   '<div><span>觉醒</span>'+chain.label+'<em>变向 → 招牌</em></div><p>'+chain.description+'</p>';
+  const option=(id,kind)=>'<button data-card="'+id+'" aria-label="'+roster[id].title+'上场" aria-pressed="'+(active===id)+'">'+kind+'上场</button>';
+  results.innerHTML=option(p.id,'常规')+option(peak.id,'觉醒');
+  actor=Hoops.create(focus,0).p[0];draw(0);
+  if(still)faceAt(focus).ready.then(()=>{if(focus===p.id)draw(0)})
+ }
+ function update(first=false){
+  const query=normalize(input.value),sort=order.value;
+  const rows=list.filter(([p,key])=>filters[category][1](p)&&(/^\d+$/.test(query)?String(p.no)===query:key.includes(query))).map(([p])=>p);
+  if(sort)rows.sort((p,q)=>q[sort]-p[sort]);
+  else if(category===2)rows.sort((p,q)=>recent.indexOf(p.id)-recent.indexOf(q.id));
+  tabs.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===category)));
+  $('#library header i').textContent=rows.length;
+  lazy?.disconnect();
+  grid.innerHTML=rows.map(p=>'<button class="scoutCard" data-player="'+p.id+'" style="--club:'+p.color+'" aria-label="'+p.full+'">'+
+    '<i>'+(sort?p[sort]:p.no!==''?'#'+p.no:'PG')+'</i><img draggable="false" alt="" data-head="'+p.id+'"'+(lazy?'':' loading="lazy" src="'+mediaUrl('h'+p.id)+'"')+'>'+
+    '<b>'+p.name+'</b>'+(favorites.has(p.id)?'<em>★</em>':'')+'</button>').join('')||
+    '<div class="noStars">'+(query?'没找到球员，换个关键词试试':category===1?'点球员名字旁的星星收藏球员':'选过的球员会出现在这里')+'</div>';
+  grid.scrollTop=0;
+  if(!rows.length){actor=null;pane.hidden=true;results.innerHTML='';return}
+  if(lazy)grid.querySelectorAll('img').forEach(img=>lazy.observe(img));
+  const selected=first?rows.find(p=>p.id===focus)||rows[0]:rows[0];
+  highlight(selected);
+  if(first){
+   const node=grid.querySelector('[data-player="'+selected.id+'"]');
+   if(node)grid.scrollTop=Math.max(0,node.offsetTop-grid.clientHeight/3)
+  }
+ }
+ grid.onclick=e=>{
+  const b=e.target.closest('[data-player]');if(!b)return;
+  highlight(roster[+b.dataset.player]);sound('tap')
  };
+ star.onclick=()=>{
+  if(favorites.has(focus))favorites.delete(focus);else favorites.add(focus);
+  storePicks('stars',favorites);
+  if(category===1)return update();
+  const tile=grid.querySelector('[data-player="'+focus+'"]');
+  tile.querySelector('em')?.remove();if(favorites.has(focus))tile.insertAdjacentHTML('beforeend','<em>★</em>');
+  star.textContent=favorites.has(focus)?'★':'☆';star.setAttribute('aria-pressed',String(favorites.has(focus)))
+ };
+ tabs.onclick=e=>{if(e.target.dataset.tab!=null){category=+e.target.dataset.tab;input.value='';update()}};
  results.onclick=e=>{
   const target=e.target.closest('[data-card]');if(!target)return;
-  hide();choose(+target.dataset.card)
+  const next=+target.dataset.card;hide();choose(next)
  };
- input.oninput=update;update();
+ input.oninput=()=>{category=0;update()};order.onchange=()=>update();
+ update(true);
+ if(!still)drawing=requestAnimationFrame(animate);
+ previewCleanup=()=>lazy?.disconnect();
  if(!navigator.maxTouchPoints)input.focus()
 }
 wire('#random',()=>{

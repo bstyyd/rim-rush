@@ -5,6 +5,13 @@
  // Delay to plant, time to green center, forward displacement, lateral displacement,
  // lift, release type, arc adjustment. A step back can move a shot behind the line.
  const jumps={
+  // Awakening follow-ups. These have their own plant, travel and lift.
+  curl3:[13,21,-28,100,44,'slide',1],snap3:[10,25,-144,24,47,'snap',5],
+  sway3:[17,26,-107,114,51,'double',6],pivotFade:[16,27,-92,34,71,'turn',4],
+  tower:[10,26,-14,87,70,'high',6],stutter:[21,23,71,56,51,'cross',3],
+  window:[13,25,54,84,51,'bank',9],wrongfoot:[9,22,146,0,54,'runner',18],
+  switch:[19,24,196,0,77,'finish',8],anchorHook:[15,27,112,0,61,'hook',11],
+  upUnder:[21,25,138,0,50,'pivot',7],
   fade:[8,32,-118,0,63,'fade',2],phantom:[11,29,-161,53,74,'fade',4],
   turn:[15,32,-49,0,54,'turn',7],quick:[0,23,17,0,34,'snap',-3],
   corner:[13,26,-70,0,43,'slide',0],side:[12,30,-99,108,55,'slide',2],
@@ -22,6 +29,7 @@
  };
  const slams={
   // [finishing radius, drive distance, primary animation, lateral feint]
+  reverseCut:[320,327,'reverse',116],wheel:[301,341,'windmill',96],powerRoll:[281,294,'crush',59],
   freight:[270,310,'freight',0],inferno:[345,359,'inferno',19],
   lob:[411,310,'lob',47],hammer:[377,313,'hammer',21],crush:[310,332,'crush',41],
   wingdunk:[275,339,'glider',108],worm:[304,312,'two',29],orbit:[362,345,'windmill',66],
@@ -50,6 +58,7 @@
   let [delay,tempo,reach,lane,rise,form,loft]=jumps[style];
   const i=p.side,gap=abs(C.rim[i]-p.x),r=dist(p,C.rim[i],0,1.46);
   lane*=shift;
+  if(['curl3','sway3','tower','stutter'].includes(style)&&abs(p.y)>54)lane=-sign(p.y)*abs(lane);
   if(style==='corner'){
    lane=clamp(shift*222-p.y,-214,214);
    if(abs(p.y+lane)<C.corner)lane=shift*218-p.y
@@ -68,7 +77,18 @@
    lane=clamp(shift*108-p.y,-96,96);
    reach=clamp(gap-228,-75,78)
   }
+  if(style==='switch'||style==='upUnder')lane+=shift*39;
+  if(style==='anchorHook')lane-=shift*67;
   if(form==='cross'&&v===3&&style!=='jelly')reach*=1.16;
+  // Keep the same input cadence but scale plant, stride and lift to the player.
+  if(Cards[p.pick]?.chain?.style===style){
+   const u=starOf(p),stride=clamp((u.cm-198)*.003+(u.pace-85)*.002,-.1,.11);
+   delay+=Math.round(clamp((87-u.handle)/8,-2,3));
+   tempo+=Math.round(clamp((u.release-32)/3,-2,3));
+   rise+=clamp((u.dunk-85)*.26,-6,4);
+   if(!['hook','pivot','finish','runner','bank'].includes(form))reach*=1+stride;
+   if(form!=='bank')lane*=1+stride*.5
+  }
   if(p.hot){
    if([1,11,12,18,26].includes(p.id))rise+=13;
    if([1,4,11,12,19,38].includes(p.id))reach*=1.18;
@@ -79,6 +99,11 @@
  function lateral(a,k){
   if(k>=1)return 0;
   const stage=sin(k*2*PI);
+  if(a.style==='stutter')return sin(4*PI*k)*54*(1-k*.42);
+  if(a.style==='switch')return stage*75;
+  if(a.style==='curl3')return -sin(PI*k)*50;
+  if(a.style==='upUnder')return sin(PI*k*3)*62;
+  if(a.style==='pivotFade')return -stage*54;
   switch(a.motion){
    case 'cross':return stage*(a.style==='answer'?93:65);
    case 'runner':return stage*(a.style==='euro'?61:21);

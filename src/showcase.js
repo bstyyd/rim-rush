@@ -11,24 +11,25 @@ globalThis.Showcase=(()=>{
   if([14,20,24,31,33,34].includes(id))return 2;
   return 1
  }
- function sequence(id,def=false){
+ function sequence(id,def=false,chain=false){
   const user=Cards[id],style=user.def.style;
   const cut=!!defense.cut[style],block=!!defense.block[style],box=!!defense.box[style];
   const chase=['chase','shadow','flashblock','erasure'].includes(style);
   const jump=['close','stretch','screen','lift'].includes(style);
   const other=id===0?1:0;
-  const position=def?(block?(jump?0:2):1):spot(id);
+  const position=chain?user.chain.spot:def?(block?(jump?0:2):1):spot(id);
   const gym={spot:position,partner:def?2:0,free:def,lesson:def&&chase?3:0};
   // A fixed practice seed makes one successful read reproducible. The
   // sequence only sends inputs and never sets a score or overrides a hit.
   const game=Hoops.create(id,other,{mode:'gym',gym,seed:366});
   const [p,q]=game.p;
-  const hold=!def&&!slams[user.off.style];
+  const hold=!def&&!slams[(chain?user.chain:user.off).style];
   const hint=chase?'向左冲刺追防':cut?'按住盯防，等球落低':box?'先站住篮下位置':jump?'看准对手抬手':'等对方起跳';
   let skill=-1,release=-1,impact=-1,outcome='',snag=false;
   function tick(){
    const t=game.frame,b=game.ball,me={},ai={};
    if(!def){
+    if(chain&&t===11){me.burst=true;if(position===0)me.y=.84}
     me.skill=t===32||p.act?.kind==='shot'&&!p.act.released&&p.act.t<p.act.center-1;
    }else if(cut){
     me.burst=t<32;me.skill=t===32
@@ -62,19 +63,19 @@ globalThis.Showcase=(()=>{
   }
   return {game,tick,position,hold,hint,chase,box}
  }
- function trainWith(id,def=false){
+ function trainWith(id,def=false,chain=false){
   if(linked)return;
   if(choices[0]!==id)choices=[id,choices[0]];
   editSide=0;difficulty=3;
   const demo=def?sequence(id,true):null;
-  gymOptions.spot=demo?demo.position:spot(id);
+  gymOptions.spot=chain?Cards[id].chain.spot:demo?demo.position:spot(id);
   gymOptions.partner=def?2:0;
   gymOptions.lesson=demo?.chase?3:0;
   gymOptions.free=!!demo?.box;
   hide();landscape();start()
  }
- function watch(id,side,def=false,half=false){
-  const user=Cards[id],label=(def?user.def:user.off).label;
+ function watch(id,side,def=false,half=false,chain=false){
+  const user=Cards[id],label=(chain?user.chain:def?user.def:user.off).label;
   const title=user.title+' · '+label;
   const back=()=>moves(id,side);
   const practice=linked?'':'<button class="primary" id="myTurn">我来试试</button>';
@@ -83,22 +84,23 @@ globalThis.Showcase=(()=>{
    '<span class="demoTag">'+(def?'防守':'进攻')+'演示</span><i></i><b></b><em></em></button>'+
    '<div class="buttons"><button class="secondary" id="backPlay">返回资料</button>'+
    '<button class="secondary" id="slowPlay">半速</button>'+
-   '<button class="secondary" id="nextPlay">'+(def?'看进攻':'看防守')+'</button>'+practice+'</div>',back);
+   '<button class="secondary" id="nextPlay">'+(def?'看进攻':'看防守')+'</button>'+
+   (user.chain?'<button class="secondary" id="peakPlay">'+(chain?'看招牌':'看觉醒')+'</button>':'')+practice+'</div>',back);
   const surface=$('#cinema'),canvas=$('#demoCourt'),prompt=surface.querySelector('b'),action=surface.querySelector('i');
   const bar=surface.querySelector('em');
   const screen=createRenderer(canvas,true);
   screen.tune(prefs.detail);
-  const take=sequence(id,def),s=take.game;
+  const take=sequence(id,def,chain),s=take.game;
   if(def)faceAt(s.p[1].pick);
   // Use the engine's own timing for the scrub bar, even for a long jump shot.
-  const rehearsal=sequence(id,def);
+  const rehearsal=sequence(id,def,chain);
   let schedule;
   do{schedule=rehearsal.tick()}while(!schedule.outcome&&rehearsal.game.frame<190);
   const duration=schedule.outcome?schedule.impact+(def?24:40):190;
   let paused=false,done=false,slow=half,last=0,carry=0,result={};
   function showRate(){
    $('#slowPlay').textContent=slow?'原速':'半速';
-   surface.querySelector('.demoTag').textContent=(def?'防守':'进攻')+'演示'+(slow?' · 0.5×':'')
+   surface.querySelector('.demoTag').textContent=(chain?'觉醒连招':def?'防守':'进攻')+'演示'+(slow?' · 0.5×':'')
   }
   function badge(){
    action.innerHTML=done?'重播':icon(paused?'play':'pause');
@@ -109,6 +111,7 @@ globalThis.Showcase=(()=>{
    const {skill,release,outcome}=result;
    if(outcome)return {steal:'抢断成功',block:'封盖成功',basket:'命中 +'+s.score[0],board:'卡位拿板'}[outcome];
    if(skill==null||skill<0){
+    if(chain)return s.frame<13?'变向 K':take.hold?'接招牌 I · 等绿区':'接招牌 I';
     if(def)return take.hint+' · 招牌 I';
     return ['弧顶','侧翼','篮下','近筐','底角','超远'][take.position]+' · '+(take.hold?'按住':'点按')+'招牌 I'
    }
@@ -146,7 +149,7 @@ globalThis.Showcase=(()=>{
   observer.observe(canvas);
   previewCleanup=()=>{observer.disconnect();screen.dispose()};
   surface.onclick=()=>{
-   if(done)return watch(id,side,def,slow);
+   if(done)return watch(id,side,def,slow,chain);
    paused=!paused;last=0;badge();cancelAnimationFrame(drawing);
    if(!paused)drawing=requestAnimationFrame(frame)
   };
@@ -154,9 +157,10 @@ globalThis.Showcase=(()=>{
   wire('#nextPlay',()=>watch(id,side,!def,slow));
   wire('#slowPlay',()=>{
    slow=!slow;showRate();
-   if(done)watch(id,side,def,slow)
+   if(done)watch(id,side,def,slow,chain)
   });
-  if(!linked)wire('#myTurn',()=>trainWith(id,def));
+  if(user.chain)wire('#peakPlay',()=>watch(id,side,false,slow,!chain));
+  if(!linked)wire('#myTurn',()=>trainWith(id,def,chain));
   showRate();badge();screen.reset();frame(performance.now())
  }
  return Object.freeze({spot,sequence,watch,trainWith})

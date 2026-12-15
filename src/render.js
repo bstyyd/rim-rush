@@ -172,7 +172,7 @@ function createRenderer(canvas,demo=false){
    case 'heat':
     ring(x,y-123,color,191,27);ring(x,y,color,218,32,.27);
     scatter(x,y-135,36,color,12);badge(s,i,u.heat.label,yellow,59,true);break;
-   case 'special':badge(s,i,e.defense?u.def.label:u.off.label,color,44,true);break;
+   case 'special':badge(s,i,e.defense?u.def.label:e.tag||u.off.label,e.chain?'#ffdd65':color,e.chain?54:44,true);break;
    case 'steal':case 'block':
     vibration=e.type==='block'?5:2.4;
     scatter(x,y,25,color,9);ring(x,y,color,99);

@@ -21,6 +21,7 @@ const controls=Controls.install({
  sensitivity:()=>prefs.sensitivity
 });
 function start(mode){
+ if(!Teams.bench)rememberPick(choices[seat]);
  if(prefs.detail==='high')upgradeArt();
  hide();controls.reset();clearTimeout(finishTimer);
  playing=true;paused=ended=false;previous=errors=null;clockAlert=0;

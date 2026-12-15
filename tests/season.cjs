@@ -99,3 +99,80 @@ test('named tendencies change play for the same input, including a peak mirror',
  const setShot=create(130,281);setShot.p[0].fresh=0;step(setShot,{shoot:true});
  assert.ok(catchShot.p[0].act.center<setShot.p[0].act.center);
 });
+
+test('all 153 awakened cards have a second route that plays and scores with real inputs',()=>{
+ const styles=new Set(),peaks=Cards.filter(p=>p.chain);
+ assert.equal(peaks.length,153);
+ for(const peak of peaks){
+  const route=peak.chain,show=Showcase.sequence(peak.id,false,true);
+  assert.ok(!Cards[peak.source??(peak.id-10)].chain);
+  assert.notEqual(route.style,peak.off.style);
+  let result,e;
+  do{
+   result=show.tick();
+   e=e||show.game.events.find(ev=>ev.type==='special'&&ev.chain);
+  }while(!result.outcome&&show.game.frame<190);
+  assert.equal(e?.tag,route.label,peak.title);
+  assert.equal(show.game.score[0],route.spot===0?3:2,peak.title);
+  assert.equal(show.game.p[0].chain,0);
+  styles.add(route.style)
+ }
+ assert.equal(styles.size,14)
+});
+test('a cross arms only a peak player for 90 ticks, and the shared cooldown survives room sync',()=>{
+ for(const [pick,wait] of [[13,20],[164,20],[164,92],[10,20],[11,20]]){
+  const s=create(pick,14),[p,q]=s.p;
+  p.x=Court.rim[0]-420;p.y=0;q.x=p.x-520;q.y=100;
+  step(s,{burst:true});
+  assert.equal(p.chain,pick===13?0:90);
+  assert.equal(wire(s)?.p[0].chain,p.chain);
+  for(let t=0;t<wait;t++)step(s);
+  const use=pick!==13&&wait<90;
+  assert.equal(Hoops.attackMove(p).style,(use?Cards[pick].chain:Cards[pick].off).style);
+  step(s,{skill:true});
+  assert.equal(s.events.find(e=>e.type==='special')?.chain,use);
+  assert.equal(p.chain,0);assert.equal(p.cd[3],Cards[pick].off.cd*60);
+  assert.equal(wire(s)?.p[0].cd[3],p.cd[3])
+ }
+ const s=create(0,1);s.p[0].chain=1;assert.equal(wire(s),null)
+});
+test('open power finishes respect player, direction, lane, stamina and side',()=>{
+ for(const side of [0,1]){
+  const f=side?-1:1;
+  for(const setup of ['open','back','weak','tired','wall','post','deep']){
+   const id=setup==='weak'?13:15;
+   const s=create(side?14:id,side?id:14,{first:side}),p=s.p[side],q=s.p[1-side];
+   p.x=Court.rim[side]-(setup==='deep'?174:103)*f;p.y=0;q.y=0;q.x=p.x-370*f;
+   if(setup==='wall'){q.x=p.x+70*f;q.guard=true;q.stance=20}
+   if(setup==='tired')p.stamina=22;
+   if(setup==='post')p.post=32;
+   const inp={shoot:true,x:setup==='back'?-f:0},guard={burst:setup==='wall'};
+   assert.equal(Hoops.standingDunk(s,p,inp.x),setup==='open',setup+' '+side);
+   step(s,...(side?[guard,inp]:[inp,guard]));
+   assert.equal(p.act?.kind,setup==='open'?'dunk':'shot',setup+' '+side)
+  }
+ }
+});
+test('an offensive rebound needs an explicit tip request; body contact still changes outcomes',()=>{
+ function sample(crowd,press=true,last=0){
+  let slams=0,makes=0;
+  for(let n=0;n<128;n++){
+   const s=create(86,14,{seed:Math.imul(n+1,2654435761)>>>0}),[p,q]=s.p;
+   p.x=Court.rim[0]-103;p.y=0;q.x=p.x+[-400,65,83][crowd];q.y=[0,58,0][crowd];
+   s.owner=-1;
+   Object.assign(s.ball,{x:p.x,y:0,z:116,vz:-1,mode:'free',age:14,last,rimHit:true,attempt:true});
+   for(let t=0;t<85;t++){
+    step(s,{rush:press&&t===0},{burst:crowd===2});
+    if(s.events.some(e=>e.type==='takeoff'))slams++;
+    if(s.stats[0].made||s.stats[0].dunkMisses||s.owner===1)break;
+   }
+   makes+=s.stats[0].dunks
+  }
+  return {slams,makes}
+ }
+ const [free,light,guarded]=[0,1,2].map(c=>sample(c));
+ assert.equal(free.slams,128);
+ assert.ok(free.makes>117&&light.makes>94&&free.makes>light.makes);
+ assert.ok(guarded.makes>50&&guarded.makes<light.makes-9);
+ assert.equal(sample(0,false).slams,0);assert.equal(sample(0,true,1).slams,0)
+});

@@ -83,7 +83,8 @@
    const wait=round((l===0?57:normal?36:26)+pick(7)*36);
    const trailing=s.score[1-i]-s.score[i]>=3;
    const space=rating.shade<.23;
-   const skill=ready&&(p.stamina>=50||H.shootingSkills.includes(u.off.style))&&(pick(5)<(u.id===36?.46:.63)||hard);
+   const move=H.attackMove(p);
+   const skill=ready&&(p.stamina>=50||H.shootingSkills.includes(move.style))&&(pick(5)<(u.id===36?.46:.63)||hard);
    const inRange=H.canDunk(p);
    if(s.mode==='duel'&&rimDist>705&&!urgent){
     const escape=gap<140&&p.stamina>32&&!p.cd[0];
@@ -96,6 +97,11 @@
     if(spent<55)return {};
     if(s.gym.spot===2)return {rush:true};
     return {shoot:true}
+   }
+   if(p.chain&&skill&&s.mode==='duel'&&!H.wall(s,p)&&rating.shade<.58){
+    const good=move.spot===0?rimDist>=C.line-74&&rimDist<=612:
+     Signatures.slams[move.style]?rimDist<=368&&H.fit(p,H.skillCost(p)):rimDist<345;
+    if(good)return {skill:true,y:-sign(p.y)||lane,heat}
    }
    const insideOption=[16,30,33,34].includes(u.id)&&s.mode==='duel'&&pick(58)<.57;
    const cleared=spent>105&&gap<151&&rating.shade>.36;
@@ -239,7 +245,7 @@
    }
    if(urgent||spent>360||spent>wait&&shotGoal&&rating.worth===3&&rating.d<681&&space&&(u.id!==7||abs(p.y)>164)){
     if(inRange&&u.dunk>=86)return {rush:true};
-    if(skill&&H.shootingSkills.includes(u.off.style)&&!urgent&&!(rating.worth===3&&paintMove))return {skill:true,y:lane};
+    if(skill&&H.shootingSkills.includes(move.style)&&!urgent&&!(rating.worth===3&&paintMove))return {skill:true,y:lane};
     return {shoot:true,heat}
    }
    if(spent<min(wait,28)&&p.fresh&&rimDist<756&&!post)return {heat};
@@ -249,11 +255,11 @@
    }
    if(rush&&inRange&&gap>76){
     if(rimDist<180&&roll>.58&&gap>114)return {shoot:true};
-    return skill&&!H.shootingSkills.includes(u.off.style)?{skill:true}:{rush:true}
+    return skill&&!H.shootingSkills.includes(move.style)?{skill:true}:{rush:true}
    }
    if(spent>wait){
-    if((!post||u.id===27)&&skill&&!H.shootingSkills.includes(u.off.style)&&rimDist<min(440,H.approachRange(p)+H.dunkRange(p)))return {skill:true};
-    if(skill&&H.shootingSkills.includes(u.off.style)&&!(shotGoal&&paintMove)&&((!shotGoal&&rimDist<(u.id===11?254:u.id===8?295:u.id===5?366:321)&&rating.worth===2)||shotGoal&&rating.d<579))return {skill:true,y:lane};
+    if((!post||u.id===27)&&skill&&!H.shootingSkills.includes(move.style)&&rimDist<min(440,H.approachRange(p)+H.dunkRange(p)))return {skill:true};
+    if(skill&&H.shootingSkills.includes(move.style)&&!(shotGoal&&paintMove)&&((!shotGoal&&rimDist<(u.id===11?254:u.id===8?295:u.id===5?366:321)&&rating.worth===2)||shotGoal&&rating.d<579))return {skill:true,y:lane};
     if(!rush&&post&&rimDist<344&&rating.worth===2&&(space||spent>127||u.id===8&&spent>83))return {shoot:true};
     if(!rush&&shotGoal&&rating.worth===3&&rating.d<590&&spent>147)return {shoot:true};
     if(rush&&(inRange||rimDist<192))return u.dunk>=78?{rush:true}:{shoot:true};

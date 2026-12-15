@@ -64,7 +64,7 @@
    if(!q||!st||q.pick!==ids[i]||!whole(q.pick,Cards.length-1)||q.id!==(Cards[q.pick].profile||Cards[q.pick]).id||q.side!==i||!position(q)||!flat(q)||![-1,1].includes(q.face)||
       !Array.isArray(cd)||cd.length!==5||!cd.every(n=>whole(n,2000))||
       ![q.energy,q.hot,q.jumpCd,q.drib,q.cycle,q.drive,q.vx,q.vy].every(number)||
-      !number(q.stamina)||q.stamina<0||!number(q.limit)||q.limit<56||q.limit>100||q.stamina>q.limit||!whole(q.secure,24)||!whole(q.rest,100)||!whole(q.chase,9)||
+      !number(q.stamina)||q.stamina<0||!number(q.limit)||q.limit<56||q.limit>100||q.stamina>q.limit||!whole(q.chain,90)||q.chain&&!Cards[q.pick].chain||!whole(q.secure,24)||!whole(q.rest,100)||!whole(q.chase,9)||
       !whole(q.trait,100)||!whole(q.brake,90)||!whole(q.post,180)||!whole(q.postCd,120)||!whole(q.stance,60)||!whole(q.runTicks,60)||!whole(q.exposed,60)||!bounded(q.pressure,101)||q.pressure<0||typeof q.tired!=='boolean'||typeof q.sprinting!=='boolean'||
       st.points!==v.score[i]||buffer!=null&&(!flat(buffer)||!buttons.includes(buffer.key)))return null;
    if(act!=null){

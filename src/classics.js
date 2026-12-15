@@ -230,16 +230,49 @@ J博士 朱利叶斯·欧文 76人 6 201 95 3 锋 12 27 70 89 99 94 飞 博士�
    block,board,interior,perimeter,handle,finish,steal,release,passive,tip,trait,off,def:defense,
    heat:{label:name+'时刻',description:heatTips[trait],bonus:a.heat.bonus}})
  }
+ // The second move is earned by completing a crossover or post spin.
+ // Each row describes a motion, practice spot and regular-edition player ids.
+ const chainMoves=[
+  ['curl3','绕掩速射',0,'切向中路，反跑横移后快速起手。',[2,7,45,77,84,130,137,138]],
+  ['snap3','急停撤步',0,'先压一步，急停再拉回弧线外。',[13,19,56,66,92,109]],
+  ['sway3','虚晃横撤',0,'虚晃后向两侧撤步，避开正面封投。',[4,21,38,46,57,76,82,99,119]],
+  ['pivotFade','转身沉肩',1,'背转身骗跳，向后漂移投篮。',[1,8,12,35,47,61,63,85,101,139,152]],
+  ['tower','弧顶拔起',1,'长步侧跨，高举球从头顶出手。',[17,26,40,43,75,79,90,94,95,115,148,150]],
+  ['stutter','急停双变',1,'低运球连续换向后定住中投。',[16,30,50,64,88,93,105,107,117,121,126,131,135,136]],
+  ['window','侧翼擦板',1,'斜切到篮板侧面，借板避开封盖。',[3,9,18,25,49,59,72,87,98,104,114,124,144,149]],
+  ['wrongfoot','反脚挑射',1,'反脚起跳，提前抛出高弧线。',[5,20,28,33,37,53,74,89,102,106,116,142,143,146,154]],
+  ['switch','空中换边',1,'欧洲步跨过防守，空中换手终结。',[29,31,34,48,62,65,69,97,110,111,140,153]],
+  ['anchorHook','底线勾射',1,'绕向底线，用身体护住球再勾手。',[14,41,54,68,71,73,112,118,132,145]],
+  ['upUnder','跨步假转',1,'先晃一侧，反向绕过防守挑篮。',[24,60,70,78,103,122,151]],
+  ['reverseCut','折返背扣',1,'绕过篮框，反手扣进另一侧。',[0,6,22,32,36,42,55,58,67,80,83,100,123,133]],
+  ['wheel','滞空抡扣',1,'弧形切入，腾空抡球扣向篮筐。',[27,39,91,128,129,134]],
+  ['powerRoll','转身重扣',1,'转身切入篮下，双手砸筐。',[15,23,44,51,52,81,86,96,108,113,120,125,127,141,147]],
+ ];
+ const titles={
+  0:'暗影背扣',1:'曼巴转身',2:'绕切闪投',6:'长臂反扣',7:'底线绕射',12:'空中后仰',13:'急停回拉',
+  14:'底线天勾',15:'鲨鱼翻江',16:'双变急停',17:'横步干拔',18:'长步打板',19:'回拉三分',21:'虚晃外撤',
+  23:'转身砸筐',24:'虚晃反挑',25:'斜切打板',27:'空中抡扣',28:'错步高抛',29:'闪电换手',30:'双变中投',
+  31:'折叠换手',32:'雷霆背扣',34:'反向拉杆',35:'沉肩后仰',36:'跨步背扣',37:'反脚高抛',38:'虚晃横撤',
+  40:'长臂侧拔',41:'低位天勾',44:'沉肩重扣',53:'抛射变速',56:'读秒回拉',60:'大帝假转',62:'凌空换手',
+  66:'错步抛投',67:'空城反扣',68:'长臂勾手',85:'试探后仰',86:'魔兽转扣',89:'妖刀反挑',
+  94:'侧步高射',95:'横移拔起',96:'铁壁强起',108:'铁塔重扣',127:'转身压扣',130:'绕切秒投',
+  134:'暴雨抡扣',140:'博士换手',141:'强起双扣',142:'指尖抛射'
+ };
+ function chain(id){
+  const [style,label,spot,description]=chainMoves.find(row=>row[4].includes(id));
+  return Object.freeze({style,label:titles[id]||label,spot,description})
+ }
+ for(const id of [10,11])Cards[id]=Object.freeze({...Cards[id],chain:chain(id-10)});
  // James and Bryant already have dedicated mask editions at slots 10 and 11.
  const original='力中射柱防步塔射中板力中飞远柱力控中中步控射防板柱塔中飞控速防速飞速控防力柱步';
  for(const card of Cards.slice(2)){
   if(card.mask)continue;
   const base=card.profile||card,trait=base.trait||original[card.id];
   const keys=skills[trait][2],[passive,tip]=extras[card.id]||skills[trait];
-  const prime={...base,source:card.id,title:base.name+' · 觉醒',prime:true,trait,
-   passive:'巅峰 · '+passive,tip:tip+'招牌技冷却缩短 1 秒。',
+  const prime={...base,source:card.id,title:base.name+' · 觉醒',prime:true,trait,chain:chain(card.id),
+   passive:'巅峰 · '+passive,tip,
    off:{...base.off,cd:Math.max(3,base.off.cd-1)},color:'#ffd15b'};
-  for(const key of keys.split(' '))prime[key]=Math.min(100,base[key]+5);
+  for(const key of keys.split(' '))prime[key]=Math.min(100,base[key]+3);
   add(prime)
  }
  Object.freeze(Cards)
