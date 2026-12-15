@@ -57,6 +57,25 @@
       studio:p.mask?'mask':p.id===4?'tee':'court'}
   });
 
+  const fitted=new Map(),skins=[
+    ['#e7a274','#ffdbb1'],['#c5774a','#ffbb81'],['#ae6037','#fda569'],['#88402a','#d9844f'],['#673321','#b86843']
+  ];
+  function uniformOf(p){
+    const slot=p.pick,card=Cards[slot];
+    if(!card?.profile)return uniforms[p.id];
+    if(fitted.has(slot))return fitted.get(slot);
+    const {source:id,no,height,arms,prime}=card;
+    const kit={...uniforms[p.id],slot,prime};
+    if(card.jersey){
+      const [name,shirt,trim]=card.jersey,[skin,shine]=skins[card.skin];
+      const width=card.build*.835,dark=!['湖人','步行者'].includes(card.team);
+      Object.assign(kit,{id,no,height,arms,width,body:width*(.97+.03*card.kg/(card.cm/100)**2/24),
+        name,shirt,trim,skin,shine,dark,text:dark?'#fff9ef':trim,studio:'court'})
+    }
+    fitted.set(slot,kit);
+    return kit
+  }
+
   // The paths are immutable. Store them once, even when there are several afterimages.
   const geometry = new Map();
   function shape(c, data, fill, line = null, weight = 2.4) {
@@ -203,8 +222,10 @@
     if (brace) shape(c, 'M-8 16 L9 16 L7 39 L-6 39Z', u.skin, ink, 1.2);
     if (!sleeve&&[0,6,16,23,31,34,35,38].includes(u.id)) tattoo(c, 6);
     if ([0,5,8,12,14,18,20,21,22,24,25,26,30,36].includes(u.id)) shape(c, 'M-8 29 L9 29 L8 39 L-7 39Z', u.id === 8 ? u.trim : white, ink, 1.5);
+    if(u.prime&&near)shape(c,'M-8 29 L9 29 L8 37 L-7 37Z',gold,ink,1.1);
   }
   function sleeveFor(u,near){
+    if(near&&[40,44,56,60,62,66,85,86,91,92,93,101,117,120].includes(u.id))return u.dark?'#202034':white;
     return u.id === 1 && (near || u.studio==='mask') ? '#4b217b' :
       ([3,12,17,19,27].includes(u.id)&&near||u.id===34&&!near) ? '#242333' :
       (u.id===32||[16,29,30,35].includes(u.id)&&near) ? white : null;
@@ -347,7 +368,7 @@
   // once per direction, so a quick turn never mirrors a number or redraws text.
   const shirts=new Map();
   function shirtSprite(u,flip){
-    const key=u.id*2+(flip===-1?1:0);
+    const key=(u.slot??u.id)*2+(flip===-1?1:0);
     if(shirts.has(key))return shirts.get(key);
     const card=document.createElement('canvas');
     const f=4;
@@ -363,6 +384,10 @@
     ctx.fillRect(-40,-82,80,90);
     ctx.fillStyle=u.dark?'#e0e7ff23':'#4d426123';
     for(let k=0;k<24;k++)for(let j=-8;j<9;j++)ctx.fillRect(2.6*j+(k%2)*1.2,-62+2.28*k,.65,.6);
+    if(u.prime){
+      shape(ctx,'M-30 -12 L-12 -6 L-12 -3 L-30 -8 Z M30 -12 L12 -6 L12 -3 L30 -8 Z',gold,ink,.55);
+      shape(ctx,'M-19 -63 L-16 -58 L-13 -62 L-10 -58 L-7 -63 L-9 -55 L-17 -55Z',gold,ink,.7)
+    }
     card.addEventListener('contextlost',e=>{if(shirts.get(key)===e.target)shirts.delete(key)});
     if(shirts.size>=10)shirts.delete(shirts.keys().next().value);
     shirts.set(key,card);return card
@@ -371,12 +396,12 @@
   // much less than height, so taller players gain most of their length below it.
   const headSize=u=>34.2/Math.pow(u.height,.54);
   function standing(p){
-    const u=uniforms[p.id],h=198-(71*.909+headSize(u)-3);
+    const u=uniformOf(p),h=198-(71*.909+headSize(u)-3);
     return {hip:[0,h],lean:0,yaw:0,tilt:0,back:[-20,11,0],front:[19,11,0],
      near:[-34,90],far:[34,90],ball:null,hand:-1,roll:0,open:1,follow:0,hang:0,relaxed:true}
   }
   function physical(p,a){
-    const u=uniforms[p.id];
+    const u=uniformOf(p);
     const turn=Math.cos(a.yaw*.94);
     const body=u.body*(.98-.19*(1-turn));
     const trunk=.909;
@@ -440,7 +465,7 @@
     const raised=l[1]<-178||a.follow||a.hang;
     if(raised)arm(c,u,sheet,near,l,true);
     c.save();c.translate(...head);c.rotate(a.tilt+.36*a.lean);
-    drawFace(c,u,p.id,h,headImage);
+    drawFace(c,u,Cards[p.pick]?.source??p.id,h,headImage);
     c.restore();
     if(!raised)arm(c,u,sheet,near,l,true);
     if(held){

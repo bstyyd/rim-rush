@@ -27,6 +27,7 @@
   if(!raw||typeof raw!=='object')return out;
   const axis=t=>number(t)?max(-1,min(1,t)):0;
   out.x=axis(raw.x);out.y=axis(raw.y);
+  if(whole(raw.serial))out.serial=raw.serial;
   if(raw.sprint===true)out.sprint=true;
   if(whole(raw.tap,63)&&raw.tap)out.tap=raw.tap;
   for(const k of buttons)if(raw[k]===true)out[k]=true;
@@ -60,10 +61,10 @@
   for(let i=0;i<2;i++){
    if(!Array.isArray(v.p[i])||v.p[i].length!==4||!Array.isArray(v.stats[i])||!v.stats[i].every(n=>whole(n)))return null;
    const [body,cd,act,buffer]=v.p[i],q=unpack(body,playerKeys),st=unpack(v.stats[i],statKeys);
-   if(!q||!st||q.id!==ids[i]||q.side!==i||!position(q)||!flat(q)||![-1,1].includes(q.face)||
+   if(!q||!st||q.pick!==ids[i]||!whole(q.pick,Cards.length-1)||q.id!==(Cards[q.pick].profile||Cards[q.pick]).id||q.side!==i||!position(q)||!flat(q)||![-1,1].includes(q.face)||
       !Array.isArray(cd)||cd.length!==5||!cd.every(n=>whole(n,2000))||
       ![q.energy,q.hot,q.jumpCd,q.drib,q.cycle,q.drive,q.vx,q.vy].every(number)||
-      !number(q.stamina)||q.stamina<0||q.stamina>100||!whole(q.rest,100)||!whole(q.chase,9)||
+      !number(q.stamina)||q.stamina<0||!number(q.limit)||q.limit<56||q.limit>100||q.stamina>q.limit||!whole(q.secure,24)||!whole(q.rest,100)||!whole(q.chase,9)||
       !whole(q.trait,100)||!whole(q.brake,90)||!whole(q.post,180)||!whole(q.postCd,120)||!whole(q.stance,60)||!whole(q.runTicks,60)||!whole(q.exposed,60)||!bounded(q.pressure,101)||q.pressure<0||typeof q.tired!=='boolean'||typeof q.sprinting!=='boolean'||
       st.points!==v.score[i]||buffer!=null&&(!flat(buffer)||!buttons.includes(buffer.key)))return null;
    if(act!=null){
@@ -87,6 +88,7 @@
  // Preserve press and release edges across a late batch. For ordinary packets
  // consume exactly one real guest sample per 60 Hz tick.
  function merge(first,last){
+  if(first.serial!==last.serial)return last;
   const v={...last};
   if(first.tap)v.tap=first.tap|(last.tap||0);
   for(const k of ['shoot','skill'])if(first.up?.[k]!=null&&!last[k]&&last.up?.[k]==null){
@@ -146,8 +148,9 @@
   }
   // Retain every local prediction, send only changes and short refreshes.
   sample(data,cd){
+   if(this.origin)data={...data,serial:this.origin.serial};
    const last=this.sent,msg=this.input(data,cd);
-   const steady=last&&!!cd===this.waiting&&data.x===last.x&&data.y===last.y&&
+   const steady=last&&data.serial===last.serial&&!!cd===this.waiting&&data.x===last.x&&data.y===last.y&&
     data.sprint===last.sprint&&!data.tap&&!data.up&&buttons.every(k=>data[k]===last[k]);
    if(steady&&msg.seq-this.sentAt<(cd||!data.x&&!data.y?6:3)){
     if(!cd)this.pending.at(-1).quiet=true;

@@ -1,6 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
-const roster=Players;
+const roster=Cards;
 const mediaUrl=name=>window.rimArt?.[name]||'assets/'+name+'.webp';
 // Pages may reset individual image requests on a slow connection. Keep the
 // thumbnail or SVG live during bounded retries. An old timer must never
@@ -65,9 +65,10 @@ function stripAt(id){
  return sheets[id]
 }
 function faceAt(id){
+ id=Cards[id]?.source??id;
  if(!faces[id]){
   const img=faces[id]=imageAt('h'+id,'high');
-  if(compactArt)img.strip=stripAt(Math.floor(id/10))
+  if(compactArt&&id<39)img.strip=stripAt(Math.floor(id/10))
  }
  return faces[id]
 }
@@ -87,6 +88,8 @@ function controlPicture(name){
 }
 // The two sides use separately lettered jerseys. Only the unmarked purple practice shirt is reversible.
 function matchupArt(id,side,early=false){
+ id=Cards[id]?.source??id;
+ if(id>=39)return {sprite:faceAt(id),flip:side?-1:1};
  const reverse=roster[id].left!==!!side;
  const sprite=reverse&&id!==4?(alternates[id]||(alternates[id]=imageAt('q'+id))):
   early&&id<2?(openers[id]||(openers[id]=imageAt('opening'+id,'high'))):

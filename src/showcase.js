@@ -3,15 +3,16 @@
 globalThis.Showcase=(()=>{
  const {defense,slams}=Signatures;
  function spot(id){
+  id=Cards[id].profile?.id??id;
   if(id===7)return 4;
   if(id===13)return 5;
-  if(slams[Players[id].off.style])return 1;
+  if(slams[Cards[id].off.style])return 1;
   if([2,17,21].includes(id))return 0;
   if([14,20,24,31,33,34].includes(id))return 2;
   return 1
  }
  function sequence(id,def=false){
-  const user=Players[id],style=user.def.style;
+  const user=Cards[id],style=user.def.style;
   const cut=!!defense.cut[style],block=!!defense.block[style],box=!!defense.box[style];
   const chase=['chase','shadow','flashblock','erasure'].includes(style);
   const jump=['close','stretch','screen','lift'].includes(style);
@@ -73,7 +74,7 @@ globalThis.Showcase=(()=>{
   hide();landscape();start()
  }
  function watch(id,side,def=false,half=false){
-  const user=Players[id],label=(def?user.def:user.off).label;
+  const user=Cards[id],label=(def?user.def:user.off).label;
   const title=user.title+' · '+label;
   const back=()=>moves(id,side);
   const practice=linked?'':'<button class="primary" id="myTurn">我来试试</button>';
@@ -88,7 +89,7 @@ globalThis.Showcase=(()=>{
   const screen=createRenderer(canvas,true);
   screen.tune(prefs.detail);
   const take=sequence(id,def),s=take.game;
-  if(def)faceAt(s.p[1].id);
+  if(def)faceAt(s.p[1].pick);
   // Use the engine's own timing for the scrub bar, even for a long jump shot.
   const rehearsal=sequence(id,def);
   let schedule;

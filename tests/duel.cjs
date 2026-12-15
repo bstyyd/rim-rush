@@ -121,10 +121,14 @@ async function verify(){
   await both(pg=>pg.pressButton('#prev'));
   await both(pg=>pg.pressButton('[data-id="2"]'));
   await both(pg=>pg.waitForFunction(()=>choices[0]===2&&choices[1]===2&&document.querySelector('.mirror')));
-  await host.pressButton('[data-id="9"]');
-  await both(pg=>pg.waitForFunction(()=>choices[0]===9&&choices[1]===2));
+  await host.pressButton('#find');await host.fill('#lookup','Miller');await host.pressButton('#found button:last-child');
+  await both(pg=>pg.waitForFunction(()=>choices[0]===281&&choices[1]===2));
+  await guest.pressButton('#find');await guest.fill('#lookup','文班');await guest.pressButton('#found button:first-of-type');
+  await both(pg=>pg.waitForFunction(()=>choices[0]===281&&choices[1]===40));
   await host.pressButton('#play');await guest.pressButton('#play');
   await both(pg=>pg.waitForFunction(()=>playing&&session===2&&state.owner===1&&state.frame>=1));
+  for(const pg of pages)assert.deepEqual(await pg.evaluate(()=>state.p.map(p=>p.pick)),[281,40]);
+  console.log('Peak Miller vs Wembanyama confirmed on both sides.');
   await guest.playKey('#shoot','j');
   await both(pg=>pg.waitForFunction(()=>state.release?.side===1));
   await guest.pressButton('#pause');await guest.pressButton('#quit');

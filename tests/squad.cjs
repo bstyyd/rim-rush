@@ -66,8 +66,12 @@ async function run(){
   await a.pressKey('[data-seat="'+(count*2-1)+'"]');
   await last.waitForFunction(()=>Relay.locate(Teams.board,Teams.id)===2);
   await all(async(pg,i)=>{
-   await pg.pressKey('#pickTeam');await pg.pressKey('[data-hero="'+(i%2===0?7:2)+'"]');
-   await pg.waitForFunction(pick=>Teams.board.slots.find(u=>u.id===Teams.id).pick===pick,i%2===0?7:2);
+   await pg.pressKey('#pickTeam');
+   if(i===0){
+    await pg.pressKey('#teamFind');await pg.fill('#lookup','Miller');
+    await pg.pressKey('#found button:last-child')
+   }else await pg.pressKey('[data-hero="'+(i%2===0?7:2)+'"]');
+   await pg.waitForFunction(pick=>Teams.board.slots.find(u=>u.id===Teams.id).pick===pick,i===0?281:i%2===0?7:2);
    if(i)await pg.pressKey('#teamReady')
   });
   await a.waitForSelector('#teamStart:enabled');

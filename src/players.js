@@ -267,3 +267,7 @@
  }
  globalThis.Players=Object.freeze(players);
 })();
+
+// A pick uniquely identifies the athlete and edition. id selects a motion kit.
+globalThis.Cards=Players.slice();
+globalThis.starOf=p=>Cards[p.pick]?.profile||Players[p.id];

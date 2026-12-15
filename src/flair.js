@@ -26,7 +26,7 @@ const Flair=(()=>{
   }
   function flight(nodes,p,b,time,lite){
    if(reduced||nodes.length<3||b.blocked)return;
-   const kind=families[p.id],a=Players[p.id].color,b2=accents[p.id];
+   const kind=families[p.id],a=starOf(p).color,b2=accents[p.id];
    const ribbon=['coil','orbit','cross','twist','eclipse','wave'].includes(kind);
    const sparks=kind==='spark'||kind==='claws';
    const step=lite?2:1;

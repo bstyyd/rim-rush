@@ -915,3 +915,30 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
 @media(max-aspect-ratio:4/3) and (orientation:landscape),(max-width:680px) and (orientation:landscape),(max-height:680px) and (orientation:portrait){
  #layoutPanel small{display:none}
 }
+
+/* Short landscape phones keep both the position tabs and the lookup button. */
+#find{font-size:clamp(11px,1.45dvmax,18px);font-weight:900;color:#ffd464;white-space:nowrap;flex-shrink:0;display:flex;align-items:center;gap:.34em;padding:3px}
+#find svg{width:1.08em;height:1.08em;stroke:currentColor;stroke-width:2.4;fill:none}
+#sheet #lookup{font-size:16px;letter-spacing:0;min-height:32px;height:min(10dvh,43px)}
+#found{height:min(57dvh,420px);overflow:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin}
+#found>div{display:flex;align-items:center;gap:8px;padding:7px 6px;border-bottom:1px solid #ffffff1c}
+#found span{flex:1;min-width:0;display:grid;gap:3px}
+#found b,#found small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#found b{font-size:15px}#found small{color:#bab9cd;font-size:12px}
+#found button{padding:8px 14px;background:#343449;color:white;border-radius:5px;font-size:14px;font-weight:900;min-height:36px}
+#found button:last-child{background:#433425;color:#ffda7c}
+#found button[aria-pressed=true]{outline:2px solid #ff7047}
+.star canvas{position:absolute;height:109%;bottom:-8%;right:9%;filter:drop-shadow(-3px 3px 5px #10061788)}
+.star.right canvas{left:9%;right:auto}
+.star.elite canvas{filter:drop-shadow(0 0 6px #ffbf516b) drop-shadow(-2px -1px 1px #ffcf68)}
+.star.next canvas{animation:enter .3s ease-out}
+.fuel div:before{content:"";position:absolute;top:0;right:0;height:100%;width:var(--lost,0%);background:repeating-linear-gradient(125deg,#824344 0 2px,#452d39 2px 4px)}
+.team.right .fuel div:before{left:0;right:auto}
+@media(max-width:760px),(max-height:340px){
+ .line{gap:.8dvmax}#find svg{display:none}
+ .star canvas{right:3%}.star.right canvas{left:3%}
+}
+@media(max-width:600px){
+ .line .roles button{padding:0 1.05dvmax}#categories button{padding:5px .85dvmax}
+ #found button{padding:6px 10px}#found b{font-size:13px}
+}

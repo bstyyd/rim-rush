@@ -27,9 +27,9 @@
   return {x:-1}
  }
  function cpu(s,i=1,level=1){
-  if(s.phase!=='play'||!H.active(s,i)||s.mode==='rack')return {};
+  if(s.phase!=='play'||s.p[i].secure||!H.active(s,i)||s.mode==='rack')return {};
   if(s.mode==='gym'&&s.gym.lesson&&i===1)return partner(s);
-  const p=s.p[i],q=s.p[1-i],b=s.ball,u=P[p.id],a=p.act,d=q.act;
+  const p=s.p[i],q=s.p[1-i],b=s.ball,u=starOf(p),a=p.act,d=q.act;
   const heat=p.energy>=100&&s.mode!=='gym';
   const l=clamp(level|0,0,2),normal=l===1,hard=l===2;
   const seed=s.serial*31771+i*367+u.id*117+s.seed;
@@ -75,7 +75,7 @@
    // a game parameter, not a real-world shot-frequency statistic.
    const outside=outsideRate[u.id],postGame=[3,8,14,15,20,21,24,25,26,37].includes(u.id);
    const fadePost=[1,11,12].includes(u.id)&&pick(84)<(u.id===1?.6:.36);
-   const mismatch=u.kg-P[q.id].kg>=15&&u.cm-P[q.id].cm>=5;
+   const mismatch=u.kg-starOf(q).kg>=15&&u.cm-starOf(q).cm>=5;
    const lowBlock=pick(36)<(u.id===15?.76:u.id===14||u.id===37?.54:postGame&&mismatch?.39:0);
    const pullUp=[13,16,28,30].includes(u.id);
    const paintMove=[5,14,16,20,24,28,30,31,34].includes(u.id);
@@ -276,8 +276,8 @@
   const shooting=d?.kind==='shot',jam=d?.kind==='dunk';
   const ballHawk=!!Signatures.defense.cut[u.def.style]&&u.steal>=94&&u.pace>78;
   const anchor=u.interior>=93&&u.block>=86;
-  const floor=(hard?105:normal?ballHawk?121:137:181)+(anchor&&P[q.id].three<82?18:0)-(u.perimeter-78)*.37;
-  const cushion=floor+(P[q.id].three<75?37:0)+22*sin(s.frame*.061+i);
+  const floor=(hard?105:normal?ballHawk?121:137:181)+(anchor&&starOf(q).three<82?18:0)-(u.perimeter-78)*.37;
+  const cushion=floor+(starOf(q).three<75?37:0)+22*sin(s.frame*.061+i);
   const targetX=q.x+qf*min(abs(qRim-q.x)*.8,cushion);
   const targetY=q.y*(l===0?.51:normal?.72:.91)+(l===0?45:normal?27:12)*sin(s.frame*.057);
   const follow=stride(targetX,targetY,l===0?.65:normal?.82:.97);

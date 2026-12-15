@@ -2,7 +2,7 @@
 // i & 1 is the team, i >> 1 the place in line. No timers or networking here.
 (() => {
  'use strict';
- const validPick=id=>Number.isInteger(id)&&id>=0&&id<Players.length;
+ const validPick=id=>Number.isInteger(id)&&id>=0&&id<Cards.length;
  const number=n=>Number.isSafeInteger(n)&&n>=0&&n<1e8;
  const side=n=>n===0||n===1;
  const validRules=r=>!!r&&Hoops.validTarget(r.target)&&typeof r.timed==='boolean';

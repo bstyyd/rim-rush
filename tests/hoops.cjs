@@ -52,8 +52,10 @@ test('Game plane, corner and arc agree for both rims. A step-back can cross the 
  for(const side of [0,1]){
   const rim=Court.rim[side],d=Motion.direction(side);
   assert.equal(Hoops.value({x:rim-d*474,y:0,side}),2);
-  assert.equal(Hoops.value({x:rim-d*475,y:0,side}),3);
-  assert.equal(Hoops.value({x:rim,y:-Court.corner,side}),3);
+  assert.equal(Hoops.value({x:rim-d*475,y:0,side}),2);
+  assert.equal(Hoops.value({x:rim-d*476,y:0,side}),3);
+  assert.equal(Hoops.value({x:rim,y:-Court.corner,side}),2);
+  assert.equal(Hoops.value({x:rim,y:-Court.corner-1,side}),3);
   const s=create(19,19,{first:side});
   const p=s.p[side];p.x=rim-d*402;
   const events=play(s,70,()=>side?[{},perfect(p,'skill')]:[perfect(p,'skill')]);

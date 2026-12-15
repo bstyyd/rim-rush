@@ -159,7 +159,7 @@ function createRenderer(canvas,demo=false){
  }
  function event(e,s){
   venue.trigger(e);flair.event(e,s);
-  const i=e.side,p=s.p[i],u=P[p.id],color=u.color;
+  const i=e.side,p=s.p[i],u=starOf(p),color=u.color;
   const x=e.x,y=sy(e);
   switch(e.type){
    case 'drive':case 'fake':
@@ -224,10 +224,10 @@ function createRenderer(canvas,demo=false){
   const pen=sprite.getContext('2d');
   pen.clearRect(0,0,sprite.width,sprite.height);
   pen.save();pen.translate(184,336);
-  A.draw(pen,p,frame,faceAt(p.id),false,null,useKit());
+  A.draw(pen,p,frame,faceAt(p.pick),false,null,useKit());
   pen.restore();
   pen.save();pen.globalCompositeOperation='source-atop';
-  pen.fillStyle=P[p.id].color;pen.globalAlpha=.42;
+  pen.fillStyle=starOf(p).color;pen.globalAlpha=.42;
   pen.fillRect(0,0,sprite.width,sprite.height);pen.restore();
   ghosts.push({img:sprite,x:p.x-184,y:sy(p)-336,t:0,n:p.act.form==='phantom'?16:10})
  }
@@ -291,7 +291,7 @@ function createRenderer(canvas,demo=false){
   c.globalAlpha=1
  }
  function ballPath(s){
-  const b=s.ball,p=s.p[b.last],col=b.perfect?mint:P[p.id].color;
+  const b=s.ball,p=s.p[b.last],col=b.perfect?mint:starOf(p).color;
   if(paths.length){
    const hot=b.special||b.perfect||p.act?.special||p.hot;
    trail(paths,col,hot?23:13,p.hot,hot);
@@ -338,12 +338,13 @@ function createRenderer(canvas,demo=false){
  function groundMark(s,p,seat){
   const i=p.side,x=p.x,y=floor(p),j=s.owner===i,us=seat===i;
   const team=sides[i],col=p.hot?yellow:team;
-  const r=64*P[p.id].height;
+  const r=64*starOf(p).height;
   oval(x,y+3,r+4,14,'#04021ab0');
   oval(x,y+2,r*.72,8,'#030519bc');
   if(p.hot){
-   c.save();c.translate(x,y);c.scale(1,.39);light(0,0,117,P[p.id].color,.45);c.restore()
+   c.save();c.translate(x,y);c.scale(1,.39);light(0,0,117,starOf(p).color,.45);c.restore()
   }
+  if(starOf(p).prime)oval(x,y+3,r+7,16,'#ffbf2911','#ffda77aa',1.8);
   oval(x,y+3,r,13,col+'27',col+(us?'ee':'9e'),us?3.7:2.4);
   if(s.phase==='play'&&s.mode!=='rack')footwork(s,p,x,y+3,r);
   if(us||j){
@@ -360,7 +361,7 @@ function createRenderer(canvas,demo=false){
   }
  }
  function aura(p){
-  const a=p.act,col=P[p.id].color;
+  const a=p.act,col=starOf(p).color;
   if(p.hot){
    const x=p.x,y=sy(p);
    light(x,y-107,154,col,.22+.077*sin(clock*.13));
@@ -381,7 +382,7 @@ function createRenderer(canvas,demo=false){
  }
  function drawPlayer(s,p,seat){
   aura(p);
-  c.save();c.translate(p.x,sy(p));A.draw(c,p,s.visualFrame??s.frame,faceAt(p.id),s.owner===p.side,null,useKit());c.restore()
+  c.save();c.translate(p.x,sy(p));A.draw(c,p,s.visualFrame??s.frame,faceAt(p.pick),s.owner===p.side,null,useKit());c.restore()
  }
  function meters(s,seat,age){
   const mobile=B/dpr<535;
@@ -397,7 +398,7 @@ function createRenderer(canvas,demo=false){
   for(const p of s.p){
    const i=p.side,j=seat===i,own=s.owner===i;
    if(!H.active(s,i))continue;
-   const u=P[p.id],a=p.act;
+   const u=starOf(p),a=p.act;
    const badge=badges.find(k=>k.i===i);
    const meter=own&&j?ownMeter:null;
    const py=sy(p)-u.height*205;
@@ -417,7 +418,7 @@ function createRenderer(canvas,demo=false){
     c.globalAlpha=1
    }else if(!a||['dash','guard','fake','catch'].includes(a.kind)){
     const tint=p.hot?yellow:sides[i];
-    const label=s.observing?(i?'紫队':'赤队'):j?(demo?P[p.id].name:'我'):s.mode==='gym'?'陪练':s.cpu?'CPU':i?'2P':'1P';
+    const label=s.observing?(i?'紫队':'赤队'):j?(demo?starOf(p).name:'我'):s.mode==='gym'?'陪练':s.cpu?'CPU':i?'2P':'1P';
     const extra=demo&&j?max(0,(label.length-2)*size*.45):0;
     c.save();c.translate(x,top-5);
     poly([-25-extra,-size*.68,23+extra,-size*.68,18+extra,size*.54,-20-extra,size*.54],tint,ink,1.9);

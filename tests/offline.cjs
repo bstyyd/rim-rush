@@ -64,7 +64,7 @@ const server=process.env.GAME_URL?null:require('./preview.cjs');
   }
   const report=await pg.evaluate(async()=>{
    await Promise.all([document.fonts.ready,...Array.from(document.images,im=>im.decode())]);
-   const kits=new Set(),courts=new Set();
+   const kits=new Set(),courts=new Set(),faces=new Set();
    for(let i=0;i<stages.length;i++){
     changeMap(i);
     await getStage(i).decode();await document.querySelector('#mapPick img').decode();
@@ -72,14 +72,15 @@ const server=process.env.GAME_URL?null:require('./preview.cjs');
    }
    for(let i=0;i<roster.length;i++){
     choices=[i,(i+1)%roster.length];refresh();
+    const head=faceAt(i);await head.decode();faces.add(head.src);
     await Promise.all(Array.from(document.querySelectorAll('.star img'),im=>im.decode()));
     for(const img of document.querySelectorAll('.star img'))kits.add(img.src);
     if(!roster[i].title||!roster[i].full||![roster[i].off,roster[i].def,roster[i].heat].every(m=>m.label&&m.description))throw Error('missing player details')
    }
    choices=[0,1];refresh();
-   return [kits.size,courts.size,document.querySelectorAll('.pick').length]
+   return [kits.size,courts.size,document.querySelectorAll('.pick').length,roster.length,faces.size]
   });
-  assert.deepEqual(report,[77,9,10]);
+  assert.deepEqual(report,[77,9,10,306,155]);
   await pg.tap('#jukebox');await pg.tap('[data-track="9"]');
   await pg.waitForFunction(()=>Deck.info().playing&&Deck.info().active===9&&Sfx.audience);
   await pg.tap('.x');
@@ -101,6 +102,6 @@ const server=process.env.GAME_URL?null:require('./preview.cjs');
    assert.equal(await pg.textContent('#post kbd'),'L')
   }
   assert.deepEqual(errors,[]);
-  console.log('Passed offline reload, 39 picks, 77 directional images, 9 venues, music and a signature dunk attempt')
+  console.log('Passed offline reload, 306 picks, 155 portraits, 77 directional images, 9 venues, music and a signature dunk attempt')
  }finally{server?.close();await browser.close()}
 })().catch(e=>{console.error(e);server?.close();process.exitCode=1});

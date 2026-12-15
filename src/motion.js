@@ -12,11 +12,11 @@
   line:475,corner:209,ring:32,ball:15,gravity:.365,clock:840,match:5400,target:11,maxTarget:99,rackTime:3600});
  const direction=i=>i?-1:1;
  const distance=(p,x,y=0,k=1)=>hypot(p.x-x,(p.y-y)*k);
- const point=(p,xy)=>({x:p.x+p.face*xy[0]*Players[p.id].height,y:p.y,z:p.z+xy[1]*Players[p.id].height});
- const value=(p,i=p.side)=>abs(p.y)>=C.corner||distance(p,C.rim[i],0,2.14)>=C.line?3:2;
+ const point=(p,xy)=>({x:p.x+p.face*xy[0]*starOf(p).height,y:p.y,z:p.z+xy[1]*starOf(p).height});
+ const value=(p,i=p.side)=>abs(p.y)>C.corner||distance(p,C.rim[i],0,2.14)>C.line?3:2;
  const geom={clamp,mix,ease,bell,lerp,direction,distance,point,value};
  function local(p,x,z){
-  const h=Players[p.id].height;
+  const h=starOf(p).height;
   return [(x-p.x)*p.face/h,(z-p.z)/h]
  }
  function setBall(a,where,hand=0,both=false){
@@ -110,7 +110,7 @@
   a.roll=8*t;
  }
  function gatherPose(a,p,g){
-  const u=Players[p.id],style=g.style,m=g.motion;
+  const u=starOf(p),style=g.style,m=g.motion;
   const start=g.delay,center=max(1,g.center-start);
   const prep=start?ease(g.t/start):1;
   const shot=clamp((g.t-start)/center),float=m==='runner'||m==='finish',hook=m==='hook'||m==='pivot';
@@ -270,7 +270,7 @@
   const style=Signatures.blockStyle(d),snatch=style==='snatch',reb=d.kind==='board',wall=style==='wall';
   const behind=style==='chase'||style==='shadow';
   const swipe=style==='swat'||snatch;
-  const reach=Players[p.id].arms;
+  const reach=starOf(p).arms;
   a.hip[1]+=5*k-13*bell(t*5.5);a.lean=(behind?.22:wall?0:.1)*k;
   a.back=lerp(a.back,[-46,27,.81],b);a.front=lerp(a.front,[29,34,.55],b);
   a.tilt=-.28*k;
@@ -284,7 +284,7 @@
   a.swat=swipe;a.open=1;
  }
  function sample(p,carry,frame){
-  const u=Players[p.id],a0=p.act,breath=sin(frame*.089+p.id);
+  const u=starOf(p),a0=p.act,breath=sin(frame*.089+p.id);
   const guard=!carry&&(p.guard||p.pose==='guard'||p.pose==='box');
   const a={hip:[0,(guard?87:98.5)+1.25*breath],lean:(guard?.24:carry?.157:.129)+.018*breath,tilt:0,yaw:0,
    back:[-35,11,.01],front:[34,11,.02],near:[-50,101],far:[68,121],

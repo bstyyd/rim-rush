@@ -29,15 +29,21 @@ async function run(){
   await pg.tap('#resume');await pg.waitForTimeout(250);
   await pg.tap('#pause');await pg.tap('#allSound');assert.equal(await pg.getAttribute('#allSound','aria-pressed'),'false');
   await pg.tap('#quit');
-  await pg.tap('#categories button:nth-child(6)');assert.equal(await pg.locator('.pick').count(),2);
+  await pg.tap('#find');
+  for(const [query,id] of [['利指导',56],['阿联',94],['摇指禁区',112],['暗炎战斧',0],['Reggie Miller',130],['#00',145]]){
+   await pg.fill('#lookup',query);
+   assert.equal(await pg.locator('#found [data-card="'+id+'"]').count(),1,query)
+  }
+  await pg.tap('.x');
+  await pg.tap('#categories button:nth-child(6)');assert.equal(await pg.locator('.pick').count(),10);
   await pg.tap('#categories button:first-child');
   const picks=await pg.evaluate(async()=>{
    const all=new Set();
-   for(let n=0;n<4;n++){for(const b of document.querySelectorAll('.pick'))all.add(+b.dataset.id);pageBy(1)}
+   for(let n=0;n<pages();n++){for(const b of document.querySelectorAll('.pick'))all.add(+b.dataset.id);pageBy(1)}
    await Promise.all([...stages.map((s,i)=>getStage(i)),...roster.map(p=>faceAt(p.id)),...roster.flatMap(p=>[matchupArt(p.id,0).sprite,matchupArt(p.id,1).sprite])].map(im=>im.decode()));
    return [...all].sort((a,b)=>a-b)
   });
-  assert.deepEqual(picks,Array.from({length:39},(_,i)=>i));
+  assert.deepEqual(picks,Array.from({length:306},(_,i)=>i));
   for(const [width,height] of [[667,320],[844,390],[390,844],[568,265],[740,280]]){
    await pg.setViewportSize({width,height});
    const misfit=await pg.evaluate(()=>{
@@ -80,9 +86,9 @@ async function run(){
    }
    return {frames,acts}
   });
-  assert.equal(draw.acts,78);
+  assert.equal(draw.acts,612);
   assert.deepEqual(errors,[]);
-  console.log('39 bios, five viewports, 46 cm comparison, two directions, skill frames:',draw)
+  console.log('306 bios, five viewports, 46 cm comparison, two directions, skill frames:',draw)
  }finally{await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server?.close())

@@ -118,7 +118,7 @@ function finish(){
    '<div class="rackcard">'+Array.from({length:5},(_,i)=>'<div><b>'+['左底角','左翼','弧顶','右翼','右底角'][i]+'</b><span>'+Array.from({length:5},(_,j)=>{
     const v=state.rack.marks[i*5+j];return '<i class="'+(v===0?'miss':v?'made':'')+'">'+(v==null?'·':v||'×')+'</i>'
    }).join('')+'</span></div>').join('')+'</div>':
-   '<div class="survivors">'+state.p.map((p,i)=>'<span><em>'+(i===seat?'我':linked?'好友':'CPU')+'</em> '+roster[p.id].title+'　'+state.score[i]+' 分</span>').join('')+'</div>';
+   '<div class="survivors">'+state.p.map((p,i)=>'<span><em>'+(i===seat?'我':linked?'好友':'CPU')+'</em> '+roster[p.pick].title+'　'+state.score[i]+' 分</span>').join('')+'</div>';
   const body='<div id="recap" class="'+(won?'won':'lost')+'" style="--accent:'+roster[id].color+'">'+
    '<div class="podium"><img src="'+photo.getAttribute('src')+'" style="transform:scaleX('+flip+')" alt="">'+
    '<div><small>'+end+(rack?'　/　花球命中 '+st.bonus:('　/　'+state.score.join(' ∶ ')))+'</small>'+

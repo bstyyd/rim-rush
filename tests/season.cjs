@@ -1,0 +1,101 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+for(const module of ['players','classics','motion','signatures','hoops','ai','input','sync','relay','showcase'])require('../src/'+module);
+const {step,create}=Hoops;
+const wire=(s,picks=s.p.map(p=>p.pick))=>RoomSync.readState(JSON.parse(JSON.stringify(RoomSync.packState(s))),picks);
+test('153 pairs have a real uniform, portrait, valid ratings and skill kit',()=>{
+ assert.equal(Cards.length,306);
+ const names=new Map();
+ for(const c of Cards){
+  const n=names.get(c.full)||[0,0];n[+(!!c.prime||!!c.mask)]++;names.set(c.full,n);
+  for(const k of ['three','mid','dunk','finish','pace','block','handle','perimeter','interior','board','steal'])
+   assert.ok(c[k]>0&&c[k]<=100,c.full+' '+k);
+  assert.ok(fs.statSync(path.join(__dirname,'../assets/h'+(c.source??c.id)+'.webp')).size>1000);
+  assert.ok(Signatures.jumps[c.off.style]||Signatures.slams[c.off.style]);
+  assert.ok(Object.values(Signatures.defense).some(group=>group[c.def.style]));
+  if(c.prime){
+   const base=Cards[c.source];assert.equal(c.full,base.full);assert.equal(c.cm,base.cm);
+   assert.equal(c.no,base.no);assert.ok(c.off.cd<base.off.cd);
+  }
+ }
+ assert.equal(names.size,153);
+ for(const n of names.values())assert.deepEqual(n,[1,1]);
+ assert.ok(Cards[40].block>Cards[130].block&&Cards[130].three>Cards[40].three);
+ assert.ok(Cards[127].board>Cards[56].board);
+});
+test('each pick survives room snapshots on both ends, including same motion kits',()=>{
+ for(let id=0;id<306;id++){
+  const s=create(id,305-id,{seed:id+11});
+  for(let i=0;i<2;i++)assert.equal(starOf(s.p[i]).full,Cards[i?305-id:id].full);
+  for(let t=0;t<95;t++){
+   step(s,CPU.cpu(s,0),CPU.cpu(s,1));
+   if(t%12===0)assert.ok(wire(s),'pick '+id+' frame '+s.frame);
+  }
+ }
+ const s=create(281,130);
+ assert.equal(wire(s,[130,281]),null);
+ assert.ok(Relay.valid(Relay.create(5,305,0),5,0,10));
+});
+function recover(i,kind){
+ const s=create(56,281);const p=s.p[i];s.owner=-1;
+ Object.assign(s.ball,{last:1-i,mode:'free',x:p.x,y:p.y,z:71,age:19,[kind]:true});
+ const old=s.serial;
+ step(s);
+ assert.equal(s.owner,i);assert.ok(p.secure);assert.equal(p.buffer,null);
+ return {s,p,old}
+}
+test('loose catches, blocks and rebounds consume old taps but keep the stick live',()=>{
+ for(const i of [0,1])for(const kind of ['loose','blocked','rimHit']){
+  const {s,p,old}=recover(i,kind),x=p.x;
+  const play=input=>step(s,...(i?[{},input]:[input,{}]));
+  for(let t=0;t<20;t++)play({shoot:true,x:i?1:-1,tap:t===2?63:0});
+  assert.ok(Math.abs(x-p.x)>10);assert.equal(p.act,null);assert.equal(s.owner,i);
+  play({});play(RoomSync.control({tap:1,shoot:true,serial:old}));play({});
+  assert.equal(p.act,null);assert.equal(s.stats[i].shots,0);
+  play({shoot:true,serial:s.serial});assert.equal(p.act.kind,'shot');
+ }
+});
+test('stamina ceiling is personal, persists through checks, and slows recovery without stopping play',()=>{
+ const s=create(56,130),p=s.p[0];
+ for(let t=0;t<78;t++)step(s,{x:t%40<20?-1:1,sprint:true});
+ const limit=p.limit;assert.ok(limit<99&&limit>90);assert.equal(s.p[1].limit,100);
+ s.shotClock=1;step(s);assert.equal(s.phase,'turn');
+ for(let t=0;t<65;t++)step(s);assert.equal(p.limit,limit);assert.ok(p.stamina<=limit);
+ const rate=cap=>{
+  const g=create(56,130),a=g.p[0];a.stamina=6;a.limit=cap;
+  for(let t=0;t<25;t++)step(g,{x:-1});
+  return a.stamina
+ };
+ assert.ok(rate(100)>rate(56)*1.5);assert.ok(rate(56)>10);
+ assert.equal(create(56,130).p[0].limit,100);
+ p.limit=101;assert.equal(wire(s),null)
+});
+test('an airborne shot may beat the horn, an air ball must not reset possession',()=>{
+ for(const dx of [0,120]){
+  const s=create(56,130);s.owner=-1;s.shotClock=1;
+  Object.assign(s.ball,{mode:'flight',x:Court.rim[0]+dx,y:0,z:Court.height+13,vz:-6,life:6,attempt:true});
+  step(s);assert.equal(s.shotClock,0);assert.equal(s.phase,'play');
+  for(let t=0;t<10&&s.phase==='play';t++)step(s);
+  assert.equal(s.phase,dx?'turn':'score');
+  if(dx)assert.equal(s.stats[0].loss,1);else assert.equal(s.score[0],2);
+ }
+});
+
+test('both signature showcases use actual court outcomes for every edition',()=>{
+ for(const p of Cards)for(const defense of [false,true]){
+  const show=Showcase.sequence(p.id,defense);
+  let action;
+  do{action=show.tick()}while(!action.outcome&&show.game.frame<190);
+  assert.ok(action.skill>=0&&action.outcome,p.title+' '+(defense?'defense':'attack'));
+ }
+});
+test('named tendencies change play for the same input, including a peak mirror',()=>{
+ const s=create(40,40);const [p,q]=s.p;p.x=Court.rim[0]-330;q.x=p.x+195;q.y=p.y;
+ const off=Hoops.contact(s,0);q.guard=true;assert.ok(Hoops.contact(s,0)>off);
+ const d=create(56,130);d.p[0].x=Court.rim[0]-630;d.p[1].y=200;
+ const long=Hoops.rating(d,d.p[0],{planted:true});d.score=[10,10];
+ assert.ok(Hoops.rating(d,d.p[0],{planted:true}).accuracy>long.accuracy);
+ const catchShot=create(130,281);catchShot.score=[10,10];step(catchShot,{shoot:true});
+ const setShot=create(130,281);setShot.p[0].fresh=0;step(setShot,{shoot:true});
+ assert.ok(catchShot.p[0].act.center<setShot.p[0].act.center);
+});

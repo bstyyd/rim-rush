@@ -146,7 +146,7 @@ test('Stable input refreshes keep pace without duplicating motion or delaying re
  assert.deepEqual(counts,[20,10]);
  for(const data of [{x:-1},{x:-1,sprint:true},{tap:1,shoot:true},{up:{shoot:1.25}},{tap:1,up:{shoot:0}}]){
   const packet=g.sample(data,false);
-  assert.deepEqual(wire(packet).data,data)
+  assert.deepEqual(wire(packet).data,{...data,serial:g.origin.serial})
  }
  assert.ok(g.sample({},true));assert.equal(g.sample({},true),null);assert.ok(g.sample({},false))
 });
