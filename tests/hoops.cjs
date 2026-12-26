@@ -216,7 +216,7 @@ test('Auto-rebound support leads into a catch, offensive putback and a real pres
  assert.ok(got.some(e=>e.type==='steal'));
  assert.equal(steal.owner,1);assert.equal(steal.stats[1].steals,1)
 });
-test('14-second violation, game clock, golden goal, final shot in flight, first-to-eleven',()=>{
+test('14-second violation, game clock, two-point margin, final shot in flight, first-to-eleven',()=>{
  const s=create(2,7);
  play(s,Court.clock);assert.equal(s.phase,'turn');assert.equal(s.last.tag,'进攻超时');
  play(s,60);assert.equal(s.owner,1);assert.equal(s.stats[0].loss,1);
@@ -229,7 +229,7 @@ test('14-second violation, game clock, golden goal, final shot in flight, first-
  buzzer.score[1]=2;buzzer.stats[1].points=2;
  play(buzzer,buzzer.time,()=>[perfect(buzzer.p[0])]);
  assert.equal(buzzer.ball.mode,'flight');assert.equal(buzzer.winner,null);
- play(buzzer,200);assert.equal(buzzer.winner,0);assert.deepEqual(buzzer.score,[3,2]);
+ play(buzzer,200);assert.equal(buzzer.winner,null);assert.equal(buzzer.extra,true);assert.deepEqual(buzzer.score,[3,2]);
  const goal=create(0,1);goal.score[0]=9;goal.stats[0].points=9;
  goal.p[0].x=Court.rim[0]-245;goal.p[1].x=Court.mid;
  play(goal,180,()=>[perfect(goal.p[0])]);assert.equal(goal.winner,0);

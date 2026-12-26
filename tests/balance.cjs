@@ -149,3 +149,28 @@ test('Planted defense changes a jumper without a swat. Jumping needs the right a
   assert.ok(blocks>=6&&blocks<45,JSON.stringify({def,blocks}))
  }
 });
+
+test('a set wing defender closes the direct lane; aiming for the open hip still works',()=>{
+ function passes(id,steer,def=35){
+  let count=0;
+  for(let n=0;n<120;n++){
+   const {p,q,step,f}=setup(id,def,n,427,75+n%10*9);
+   q.y=Math.floor(n/10)*6-33;q.guard=true;q.stance=20;
+   const y=steer?-Math.sign(q.y):0;
+   for(let t=0;t<22;t++)step({burst:!t,x:f,y},{burst:true});
+   if((p.x-q.x)*f>5)count++
+  }
+  return count
+ }
+ const straight=passes(1,false);
+ assert.ok(straight>0&&straight<60);
+ assert.ok(passes(1,true)>straight+12);
+ assert.ok(passes(1,false,13)>straight+15);
+ assert.ok(passes(16,true)>passes(15,true)+24)
+});
+test('midrange timing has some variance, while open threes reward a planted shooter',()=>{
+ const clean=shotRate({id:1,range:315}),tap=shotRate({id:1,range:315,tap:true});
+ assert.ok(clean<.97&&clean>.82&&tap<.8&&tap>.62);
+ assert.ok(shotRate({id:13,range:515,tap:true})>.42);
+ assert.ok(shotRate({id:13,range:515,offset:4})>.66)
+});

@@ -112,10 +112,11 @@ const HUD=(()=>{
   text(left,s.score[0]);text(right,rack?30:s.score[1]);
   text(clock,gym?'练习':s.extra?'加时':duel&&!s.timed?s.target+'分':floor(sec/60)+':'+String(sec%60).padStart(2,'0'));
   flag(clock,'urgent',!gym&&(!duel||s.timed)&&!s.extra&&sec<=10);
-  const endClock=s.timed&&s.time<=s.shotClock;
+  const endClock=!s.extra&&s.timed&&s.time<=s.shotClock;
   flag(shot,'urgent',duel&&!endClock&&s.owner>=0&&s.shotClock<=240);
   if(duel){
-   text(shot,s.extra?'下一球决胜':endClock?'最后一攻':s.owner<0?'先得 '+s.target+' 分':(s.shotClock<=240?(ceil(s.shotClock/6)/10).toFixed(1):ceil(s.shotClock/60))+'s 进攻')
+   const winBy=s.extra||Math.max(...s.score)>=s.target&&Math.abs(s.score[0]-s.score[1])<2;
+   text(shot,winBy&&s.shotClock>240?'需领先 2 分':endClock?'最后一攻':s.owner<0?'目标 '+s.target+' 分':(s.shotClock<=240?(ceil(s.shotClock/6)/10).toFixed(1):ceil(s.shotClock/60))+'s 进攻')
   }else if(gym){
    text(shot,s.gym.lesson?s.gym.passes+' / '+s.gym.tries+' 达成':s.stats[0].made+' / '+s.stats[0].shots+' 命中')
   }else{

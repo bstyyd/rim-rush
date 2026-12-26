@@ -6,7 +6,7 @@ let roundSeed=1;
 const newSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]||1;
 let series=[0,0],matchRules=Hoops.rules(),savedRules=null;
 const rulesEqual=(a,b)=>Relay.validRules(a)&&Relay.validRules(b)&&a.target===b.target&&a.timed===b.timed;
-const ruleText=r=>'先得 '+r.target+' 分'+(r.timed?' · 90 秒':' · 不限时');
+const ruleText=r=>'目标 '+r.target+' 分 · 赢 2 分'+(r.timed?' · 90 秒':' · 不限时');
 let conn=null, seat=0, linked=false, code='', ready=[false,false], cpuPick=1, session=0;
 let playing=false, paused=false, ended=false, state=null, countdown=0;
 const sound=(k,three=false)=>window.Sfx?.play(k,three);
@@ -507,6 +507,7 @@ function findPlayer(active,choose,exit=hide){
   ['handle','控球'],['pace','速度'],['interior','内防'],['perimeter','外防'],['cm','身高']];
  popup('球星库','<div id="library">'+
   '<header><strong>球星库 <i></i></strong><input id="lookup" type="search" placeholder="球员 / 球队 / 号码 / 招式" autocomplete="off" aria-label="搜索球星">'+
+  '<button id="drawPick" aria-label="随机预览球员">'+icon('shuffle')+'随机</button>'+
   '<select aria-label="排序" id="order">'+sorts.map(([key,label])=>'<option value="'+key+'">'+label+(key?' ↓':'')+'</option>').join('')+'</select></header>'+
   '<div class="catalog"><div id="browseTabs">'+filters.map(([name],i)=>'<button data-tab="'+i+'">'+name+'</button>').join('')+'</div>'+
   '<div id="gridPlayers" aria-label="球员名单"></div></div>'+
@@ -578,6 +579,13 @@ function findPlayer(active,choose,exit=hide){
    if(node)grid.scrollTop=Math.max(0,node.offsetTop-grid.clientHeight/3)
   }
  }
+ wire('#drawPick',()=>{
+  const pool=[...grid.querySelectorAll('[data-player]')].filter(b=>+b.dataset.player!==focus);
+  if(!pool.length)return;
+  const tile=pool[Math.floor(Math.random()*pool.length)];
+  highlight(roster[+tile.dataset.player]);
+  grid.scrollTop=Math.max(0,tile.offsetTop-grid.clientHeight/3);sound('tap')
+ });
  grid.onclick=e=>{
   const b=e.target.closest('[data-player]');if(!b)return;
   highlight(roster[+b.dataset.player]);sound('tap')
@@ -651,7 +659,7 @@ function openRules(){
   apply.disabled=!Hoops.validTarget(n);
   for(const b of sheet.querySelectorAll('[data-goal]'))b.setAttribute('aria-pressed',Number(b.dataset.goal)===n);
   $('#ruleInfo').textContent=apply.disabled?'请输入 1 到 99 之间的整数。':
-   (Teams.active?'每轮先得 ':'先得 ')+n+' 分获胜。'+(time.checked?'到时领先者胜，平分加赛一球。':'不限总时长，每次进攻 14 秒。')+
+   '达到 '+n+' 分且领先至少 2 分获胜。'+(time.checked?'到时分差不足 2 分则加时。':'每次进攻 14 秒。')+
    (linked?'修改后需重新准备。':'')
  };
  input.oninput=()=>{time.checked=false;show()};
@@ -753,7 +761,7 @@ function roomMenu(initial='',msg=''){
  const numberPad=touch?'<div id="digits" aria-label="房间号键盘">'+
    ['1','2','3','4','5','6','7','8','9','清空','0','退格'].map(k=>'<button type="button">'+k+'</button>').join('')+'</div>':'';
  popup(Rooms.lan?'同一 Wi-Fi 联机':'好友联机','<div id="roomForm"><div class="column"><p id="hint"></p>'+
-  '<div id="format" aria-label="房间人数"><button data-size="1" aria-pressed="true">1v1</button><button data-size="3" aria-pressed="false">3v3 擂台</button><button data-size="5" aria-pressed="false">5v5 擂台</button></div>'+
+  '<div id="format" aria-label="房间类型"><button data-size="1" aria-pressed="true">快速单挑</button><button id="customRoom" data-size="5" aria-pressed="false">自定义房间</button></div>'+
   '<button class="primary" id="create">创建房间</button><label for="number">已有房间号</label>'+
   '<input id="number" aria-label="六位房间号" inputmode="'+(touch?'none':'numeric')+'" maxlength="6" placeholder="输入 6 位房间号" autocomplete="off">'+
   '<button class="secondary" id="join">加入房间</button></div>'+numberPad+'</div>');
@@ -784,7 +792,7 @@ function roomMenu(initial='',msg=''){
   size=Number(b.dataset.size);
   if(size>1)requestTeams();
   for(const el of document.querySelectorAll('#format button'))el.setAttribute('aria-pressed',el===b);
-  $('#hint').textContent=size===1?hint:'选队轮流单挑，胜者留场。房主可开启电脑补位。'
+  $('#hint').textContent=size===1?hint:'每队 1–5 人，创建后可设置人数、电脑和全员随机。'
  };
  wire('#create',()=>connect('',size));
  wire('#join',()=>{

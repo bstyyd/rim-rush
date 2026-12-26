@@ -70,3 +70,69 @@ test('Red-side guest prediction and confirmed state use the same inputs and offi
  assert.equal(view.p[0].x,s.p[0].x);assert.deepEqual(view.score,s.score);
  assert.equal(link.receive({...snap(3),session:9},4),null)
 });
+
+test('custom sides retain the queue and never silently remove a human',()=>{
+ const b=R.create(2,3,1);
+ const change=opts=>R.change(b,{map:b.map,rules:b.rules,fill:b.fill,...opts});
+ assert.ok(change({limits:[4,2]}));
+ for(let i=1;i<6;i++)assert.ok(R.join(b,i));
+ assert.equal(R.locate(b,5),6);
+ assert.equal(R.join(b,6),false);
+ const orig=JSON.stringify(b);
+ for(const limits of [[0,3],[6,1],[1,4],[3,2],[1.5,2]]){
+  assert.equal(change({limits}),false);assert.equal(JSON.stringify(b),orig)
+ }
+ assert.equal(R.command(b,3,{t:'seat',to:5}),false);
+ assert.ok(R.part(b,2));assert.ok(change({limits:[3,2]}));
+ assert.deepEqual(b.slots.map(v=>v?.id),[0,1,4,3,5,undefined]);
+ assert.ok(R.valid(b,5,4,9));vote(b);assert.ok(R.open(b));assert.ok(R.prepare(b));
+ assert.ok(R.valid(b,5,1,9));
+ assert.ok(R.start(b));assert.equal(R.result(b,0,[11,10]),false);
+ assert.ok(R.result(b,1,[115,117]));assert.ok(R.valid(b,5,1,9));
+ assert.equal(R.left(b,0),2)
+});
+test('reserved CPU seats, individual choices and host draw survive a custom rematch',()=>{
+ const b=R.create(2,0,1);
+ const change=opts=>R.change(b,{map:1,rules:b.rules,fill:b.fill,...opts});
+ assert.ok(change({limits:[2,1]}));
+ assert.ok(change({bot:{i:1,pick:10}}));assert.ok(R.join(b,1));assert.equal(R.locate(b,1),2);
+ assert.equal(R.command(b,1,{t:'seat',to:1}),false);
+ assert.ok(R.command(b,1,{t:'pick',pick:7}));
+ vote(b);assert.ok(R.open(b));assert.equal(R.pair(b)[1].pick,10);
+ const finish=()=>{assert.ok(R.prepare(b));assert.ok(R.start(b));assert.ok(R.result(b,0,[5,2]));assert.ok(R.rematch(b))};
+ finish();assert.equal(b.bots[1],10);assert.ok(change({random:true}));
+ const ids=b.deal.filter(Number.isInteger);
+ assert.equal(new Set(ids.map(R.identity)).size,3);assert.ok(R.valid(b,5,0,9));
+ assert.equal(R.command(b,1,{t:'pick',pick:22}),false);
+ assert.equal(change({bot:{i:1,pick:12}}),false);
+ vote(b);assert.ok(R.open(b));assert.deepEqual(b.slots.slice(0,3).map(v=>v.pick),ids);
+ finish();assert.ok(change({random:false}));assert.equal(R.at(b,2),7);assert.equal(R.at(b,1),10)
+});
+test('spectator playback spreads snapshots over ticks with jitter, then catches up after sleep',()=>{
+ const s=H.create(1,0),host=new RoomSync.Host(1,0),link=new RoomSync.Spectator(1,[1,0],0);
+ const pending=[],seen=[];let last=-1,smooth=0;
+ for(let t=1;t<=150;t++){
+  H.step(s,{x:-.22});
+  const m=host.frame(s,0,{});
+  if(m&&t%6===0){
+   m.fx=[{type:'special',side:0,x:0,y:0,z:0,serial:t}];
+   pending.push([t+(t%24===0?2:0),m])
+  }
+  while(pending.length&&pending[0][0]<=t)link.receive(pending.shift()[1],t*1000/60);
+  const v=link.watch(t*1000/60);
+  if(!v)continue;
+  const frame=v.s.frame+(v.to?v.k*(v.to.frame-v.s.frame):0);
+  if(frame>last&&v.to&&v.k>0)smooth++;
+  assert.ok(frame>=last&&frame<=t);
+  last=frame;seen.push(...v.fx.map(e=>e.serial));
+ }
+ assert.ok(smooth>100,smooth);assert.ok(link.frames.length<5);
+ assert.deepEqual(seen,Array.from({length:seen.length},(_,i)=>6*i+6));
+ assert.ok(seen.length>=21);
+ const fresh={t:'world',session:1,s:RoomSync.packState(s),cd:0,host:{},ack:0,tick:383,fx:[]};
+ link.receive(fresh,6400);assert.equal(link.watch(6400).s.frame,s.frame);
+ assert.equal(link.receive(fresh,6460),null);
+ s.winner=1;s.phase='over';
+ assert.equal(link.receive({...fresh,s:RoomSync.packState(s),tick:385},6500).s.winner,1);
+ assert.equal(link.pending.length,0)
+});

@@ -72,7 +72,7 @@ function createRenderer(canvas,demo=false){
  }
  // Keep controls on the simulation clock even in the cooler 30 fps mode.
  function rate(bench,idle){
-  if(bench)return 24;
+  if(bench)return idle||detail==='economy'||mobile&&ratio<=.74?30:60;
   if(!mobile)return 0;
   return detail==='economy'||idle||detail==='auto'&&ratio<=.6?30:60
  }

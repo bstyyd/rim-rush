@@ -687,11 +687,11 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
 #sheet #ruleForm input#timed{width:1.65em;height:1.65em;min-width:1.65em;font-size:1em;flex:0 0 auto;padding:0;cursor:pointer}
 #ruleForm label{white-space:nowrap}
 #sheet #ruleInfo{font-size:clamp(12px,2.1dvmin,16px);color:#d3d7ee}
-.ruleChoices,#format,.teamPages{display:flex;gap:5px}
-.ruleChoices button,#format button,.teamPages button{
+.ruleChoices,#format{display:flex;gap:5px}
+.ruleChoices button,#format button{
  flex:1;background:#303049;color:#eeeefd;height:clamp(32px,7dvmin,51px);font-size:clamp(13px,2.24dvmin,18px);font-weight:850;border-radius:5px;white-space:nowrap;border:1px solid #ffffff1f}
 #format button:first-child{flex:.68}
-#sheet :is(.ruleChoices,#format,.teamPages) button[aria-pressed=true]{color:#ffe577;border-color:#ffcc32;background:#51402a}
+#sheet :is(.ruleChoices,#format) button[aria-pressed=true]{color:#ffe577;border-color:#ffcc32;background:#51402a}
 #sheet #roomForm label{display:none}
 #sheet #roomForm{gap:clamp(12px,2.3dvmax,28px)}
 #sheet #roomForm #hint{line-height:1.36}
@@ -777,13 +777,6 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
 #relay .teamFoot button.gold:disabled{background:#49475c;color:#cccadc}
 #relay .teamFoot [aria-pressed=true]{border-color:#62ffe1;color:#82fdeb;background:#144445}
 .teamFoot strong{color:#ffdd69;font-size:1.38em;font-style:italic}
-#modal:has(#teamPicks){width:min(1010px,93dvmax)}
-#teamPicks{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(4px,1dvmin,12px)}
-#teamPicks button{display:grid;justify-items:center;gap:.14em;min-width:0;font:800 clamp(11px,2.4dvmin,18px) var(--font);
- background:linear-gradient(150deg,#444660,#1c1f33);border:1px solid #ffffff35;border-radius:7px;overflow:hidden;padding:0 0 .52em}
-#teamPicks button[aria-pressed=true]{color:var(--gold);border-color:var(--gold);background:linear-gradient(155deg,#866035,#282331)}
-#teamPicks img{height:min(16dvmin,8.4dvmax,145px);max-width:100%;object-fit:contain;filter:drop-shadow(1px 2px 2px #10102e9c)}
-#teamPicks span{font-size:max(10px,.81em);color:#cad1ea;white-space:nowrap}
 .results>div{padding:.7em .3em;border-bottom:1px solid #ffffff26;display:grid;grid-template-columns:.9fr 1.3fr 1fr 1.3fr 1fr;text-align:center;font-size:clamp(12px,2.27dvmin,18px)}
 .results span{color:#b8bcd2}
 .goldText{color:var(--gold)}
@@ -792,9 +785,7 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
  #relay .teamBar button{padding-inline:.72em}
  #relay .lineup{padding-right:.45em;gap:.35em;grid-template-columns:1.37em 8.5dvmin 1fr auto auto}
  .lineup span{font-size:.78em}
- #teamPicks img{height:min(12dvmin,8dvmax)}
- #sheet:has(#teamPicks){padding:10px 18px;gap:6px}
- #teamPicks span{font-size:9px}
+
 }
 #hint a{color:var(--gold);text-decoration:underline;text-underline-offset:3px}
 
@@ -1016,4 +1007,68 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
  #skillPair{line-height:1.4}
  #scout{padding-block:4px}
  #scoutArt section{gap:0}
+}
+
+/* The lobby stays usable with uneven queues and five seats per side. */
+#relay .teamBar #teamConfig{background:#493318;border-color:#ffc75e;color:#ffdf87;font-size:1em}
+#relay .slot{min-height:0;min-width:0;display:flex;gap:.3em}
+#relay .slot .lineup{min-width:0;flex:1;width:auto;max-height:100%;grid-template-rows:minmax(0,1fr)}
+#relay .slot .lineup:has(.vacant){grid-template-rows:minmax(0,1fr)}
+#relay .slot .lineup img{max-height:9dvmin}
+#relay .slot .lineup:disabled{filter:none;opacity:1}
+#relay .slot .lineup.out{opacity:.5;filter:grayscale(.82)}
+#relay .botSlot{background:#292744;color:#ffdf88;border:1px solid #ffcf6055;font-size:.9em;border-radius:.54em;padding:0 .8em}
+#relay .teamFoot #teamRandom{flex:.68;color:#a5edfa}
+#relay .teamFoot #relayRules{flex:1.2}
+#relay .teamFoot #fill{flex:1.15}
+#relay .drawn{font-size:1em}
+#modal:has(#setupTeam){width:min(92dvmax,540px)}
+#sheet:has(#setupTeam),#sheet:has(#chooseBot){padding:clamp(10px,3.8dvmin,26px);gap:clamp(7px,2.7dvmin,19px);font-size:clamp(12px,3.7dvmin,17px)}
+#sheet:has(#setupTeam) h2,#sheet:has(#chooseBot) h2{font-size:1.3em}
+#sheet:has(#setupTeam) .x,#sheet:has(#chooseBot) .x{top:.38em;right:.42em;height:1.7em;width:1.7em}
+#setupTeam,#chooseBot{display:grid;gap:clamp(5px,2dvmin,14px)}
+.capacity,.policies{display:flex;align-items:center;gap:.55em}
+.capacity b{width:3.7em;color:#ff855a;font-size:1.08em}
+.capacity+.capacity b{color:#bf9aff}
+.capacity button{flex:1;background:#393951;border-radius:.38em;height:clamp(28px,9.3dvmin,52px);font-size:1.2em}
+.capacity button[aria-pressed=true]{background:#ffaa76;color:#221128}
+.capacity+.capacity button[aria-pressed=true]{background:#bd9afc}
+.policies{justify-content:space-evenly}
+.policies label{display:flex;align-items:center;gap:.4em;padding:.36em .24em;cursor:pointer}
+#sheet .policies input{accent-color:#ffcc50;height:1.15em;width:1.15em;margin:0}
+#sheet #teamHelp{font-size:.9em;line-height:1.3}
+#sheet #setupTeam .buttons{margin:0}
+#sheet #setupTeam .buttons button,#sheet #chooseBot button{height:clamp(30px,10dvmin,52px);font-size:1.07em}
+#drawPick{height:68%;gap:.33em;padding:0 .72em;color:#9deafb;background:#212d44;border:1px solid #4bb1d58c;border-radius:6px}
+@media(max-width:770px),(max-height:350px){
+ #relay .teamFoot{gap:.35em}
+ #relay .teamFoot button{font-size:.88em}
+ #relay .teamFoot #pickTeam img,#relay .teamFoot #teamRandom svg{display:none}
+ #relay .botSlot{padding-inline:.43em}
+ #relay .teamFoot #teamRandom{flex:.55}
+ #relay .teamFoot button.gold{font-size:.91em}
+ #drawPick{padding:0 .42em}#drawPick svg{display:none}
+ #library header{gap:.55em}
+}
+@media(max-width:610px),(max-height:300px){
+ #relay .teamBar span{font-size:.77em}
+ #relay .slot:has(.botSlot) .lineup span{display:none}
+ #relay .slot:has(.botSlot) .lineup em{grid-column:5}
+ #relay .lineup b{font-size:.98em}
+ #relay .lineup img{max-height:8dvmin}
+ #sheet:has(#setupTeam){padding-block:8px}
+}
+
+/* Small rosters make room for the player, team number and signature. */
+#relay .shortSide .lineup:has(img){grid-template-columns:1.6em min(9dvmax,16dvmin) minmax(0,1fr) auto;grid-template-rows:1fr 1fr;gap:.23em .5em}
+#relay .shortSide .lineup:has(img) i,#relay .shortSide .lineup img{grid-row:1/3;max-height:16dvmin;align-self:center}
+#relay .shortSide .lineup:has(img) b{grid-column:3/-1;align-self:end;font-size:1.22em}
+#relay .shortSide .lineup:has(img) span{grid-column:3/4;align-self:start;text-align:left;display:block;overflow:hidden;font-size:.9em}
+#relay .shortSide .lineup:has(img) em{grid-column:4;align-self:start}
+#relay .shortSide .lineup .moveLabel{font-weight:500;color:#bec0db}
+#relay .shortSide .botSlot{background:linear-gradient(#25243b,#46426a);color:#ffe6a1}
+@media(max-width:630px),(max-height:300px){
+ #relay .shortSide .lineup .moveLabel{display:none}
+ #relay .shortSide .lineup:has(img) b{font-size:1.01em}
+ #relay .shortSide .lineup:has(img) span{font-size:.8em}
 }

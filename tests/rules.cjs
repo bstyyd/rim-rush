@@ -144,3 +144,22 @@ test('Recovering a block or a tip does not reset the clock. An offensive rim reb
   assert.equal(s.shotClock,side?C.clock:kind==='rimHit'?600:177)
  }
 });
+
+test('a one-point lead continues after the target or horn, including high-scoring rematches',()=>{
+ for(const timed of [false,true]){
+  const s=H.create(1,0,{target:timed?21:11,timed});
+  const points=(a,b)=>{
+   s.score=[a,b];s.stats[0].points=a;s.stats[1].points=b;
+   s.phase='score';s.wait=1;s.ball.last=a>b?0:1;s.next=1-s.ball.last;s.owner=-1;
+   H.step(s);assert.ok(wire(s))
+  };
+  if(timed)s.time=0;
+  points(11,10);assert.equal(s.winner,null);assert.equal(s.extra,timed);
+  points(11,12);assert.equal(s.winner,null);
+  points(13,12);assert.equal(s.winner,null);
+  points(13,15);assert.equal(s.winner,1)
+ }
+ const s=H.create(0,1,{target:99});
+ s.score=[104,105];s.stats[0].points=104;s.stats[1].points=105;assert.ok(wire(s));
+ s.score[1]=s.stats[1].points=112;assert.equal(wire(s),null)
+});

@@ -2,7 +2,7 @@
 // either side. Spectators only receive confirmed snapshots and never send inputs.
 globalThis.Teams=(()=>{
  'use strict';
- const revision = '3.2.0-32d2e9257a2e';
+ const revision = '3.3.0-e389ff4c5d5c';
  // An older open tab may have acquired a new service worker between
  // first paint and its first team invitation. Never mix the two builds.
  if(revision!==Rooms.revision)return {active:false,bench:false,stale:true};
@@ -21,7 +21,7 @@ globalThis.Teams=(()=>{
   serial=seen=0;
   if(isHost()){
    matchRules=Hoops.rules({target:5});
-   room=R.create(size,mine,stage,matchRules);publish()
+   room=R.create(2,mine,stage,matchRules);publish()
   }else{
    root.textContent='正在同步房间…';
    syncTimer=setTimeout(()=>{if(!room)leaveRoom('房间同步超时，请重新加入')},15000)
@@ -37,11 +37,12 @@ globalThis.Teams=(()=>{
   return mine
  }
  function change(opts){
-  if(isHost()&&room&&R.change(room,{map:room.map,rules:room.rules,fill:room.fill,...opts}))publish()
+  if(!isHost()||!room||!R.change(room,{map:room.map,rules:room.rules,fill:room.fill,...opts}))return false;
+  publish();return true
  }
  function join(id){
   if(!isHost()||!room)return;
-  if(!R.join(room,id)){conn.drop(id);return}
+  if(!R.join(room,id)){conn.drop(id,'当前席位已满，请让房主增加人数或腾出电脑位');return}
   publish()
  }
  function part(id){
@@ -98,7 +99,8 @@ globalThis.Teams=(()=>{
   const u=me();
   if(!isHost()&&!announced){
    announced=true;clearTimeout(syncTimer);
-   if(mine!==u.pick)action({t:'pick',pick:mine})
+   if(!room.deal&&mine!==u.pick)action({t:'pick',pick:mine});
+   else mine=u.pick
   }else mine=u.pick;
   active=R.pair(room);
   if(room.phase==='playing'){
@@ -155,12 +157,12 @@ globalThis.Teams=(()=>{
   if(!data)return;
   const before=state;
   state=data.s;countdown=Math.min(countdown,m.cd);
-  errors=correct(before,state);previous=null;
+  errors=bench?null:correct(before,state);previous=null;
   for(const ev of data.fx)gameEvent(ev);
   if(state.winner!==null)finish()
  }
  function begin(now){
-  if(!isHost())return new RoomSync.Guest(session,choices,now,seat);
+  if(!isHost())return bench?new RoomSync.Spectator(session,choices,now):new RoomSync.Guest(session,choices,now,seat);
   queues=[new RoomSync.Host(session,now),new RoomSync.Host(session,now)];
   return new RoomSync.Host(session,now)
  }
@@ -204,7 +206,7 @@ globalThis.Teams=(()=>{
  function invite(){
   const url=invitation(),file=location.protocol==='file:';
   popup('邀请队友','<div id="waiting"><div class="column"><div id="roomCode" class="big">'+code+'</div>'+
-   '<p id="linkStatus">'+count+'v'+count+' 擂台 · '+ruleText(matchRules)+'</p>'+
+   '<p id="linkStatus">'+format()+' 擂台 · '+ruleText(matchRules)+'</p>'+
    '<button id="copy" class="primary">'+icon('copy')+(file?'复制房间号':'复制邀请链接')+'</button></div>'+
    '<div id="inviteQR" hidden></div></div>');
   if(!file)drawCode($('#inviteQR'),url,'好友扫码加入');
@@ -220,19 +222,63 @@ globalThis.Teams=(()=>{
   })
  }
  const avatar=id=>'<img alt="" draggable="false" src="'+faceAt(id).getAttribute('src')+'">';
- function pick(page=Math.floor(mine/10)){
-  const list=roster.slice(page*10,page*10+10),count=Math.ceil(roster.length/10);
-  popup('选择我的球员','<div id="teamPicks">'+list.map(p=>
-   '<button data-hero="'+p.id+'" aria-pressed="'+(p.id===mine)+'">'+avatar(p.id)+'<b>'+p.title+'</b>'+
-   '<span>外防 '+p.perimeter+' · 内防 '+p.interior+'</span></button>').join('')+
-   '</div><div class="teamPages"><button data-page="'+(page+count-1)%count+'">‹ 上一页</button>'+
-   '<button id="teamFind">球星库　'+(page+1)+' / '+count+'</button>'+
-   '<button data-page="'+(page+1)%count+'">下一页 ›</button></div>');
-  wire('#teamFind',()=>findPlayer(mine,id=>{rememberPick(id);action({t:'pick',pick:id});sound('select')},()=>pick(page)));
-  for(const b of sheet.querySelectorAll('[data-hero]'))b.onclick=()=>{
-   rememberPick(+b.dataset.hero);action({t:'pick',pick:+b.dataset.hero});sound('select');hide()
+ const format=()=>room.limits.join(' 对 ');
+ function pick(){
+  if(room.deal)return toast('全员随机已开启，房主可在房间设置里重抽');
+  findPlayer(mine,id=>{
+   if(!room||room.phase!=='lobby'||room.deal)return;
+   rememberPick(id);action({t:'pick',pick:id});sound('select')
+  })
+ }
+ function settings(){
+  const limits=room.limits.slice();
+  const line=(n,side)=>'<div class="capacity"><b>'+names[side]+'</b>'+
+   [1,2,3,4,5].map(num=>'<button data-side="'+side+'" data-count="'+num+'" aria-pressed="'+(num===n)+'">'+num+'</button>').join('')+'</div>';
+  popup('自定义房间','<section id="setupTeam">'+limits.map(line).join('')+
+   '<div class="policies"><label><input id="allowCPU" type="checkbox">空位电脑补齐</label>'+
+   '<label><input id="shuffleAll" type="checkbox">全员随机</label></div>'+
+   '<p id="teamHelp"></p><div class="buttons"><button id="rerollTeam" class="secondary">重新抽签</button>'+
+   '<button id="applyTeam" class="primary">保存设置</button></div></section>');
+  const shuffle=$('#shuffleAll'),fill=$('#allowCPU'),reroll=$('#rerollTeam'),apply=$('#applyTeam');
+  shuffle.checked=!!room.deal;fill.checked=room.fill;
+  function refreshOptions(){
+   reroll.hidden=!shuffle.checked||!room.deal;
+   $('#teamHelp').textContent=shuffle.checked?'真人和电脑统一抽签，球员不重复。重新组队时再抽。':
+    '胜者留场，败者换人。回房间点空位旁的「选电脑」可指定球员。';
+   for(const el of sheet.querySelectorAll('[data-count]')){
+    const side=+el.dataset.side;
+    el.setAttribute('aria-pressed',limits[side]===+el.dataset.count);
+    el.disabled=+el.dataset.count<room.slots.filter((v,i)=>v&&(i&1)===side).length
+   }
+  }
+  for(const el of sheet.querySelectorAll('[data-count]'))el.onclick=()=>{
+   limits[+el.dataset.side]=+el.dataset.count;refreshOptions()
   };
-  for(const b of sheet.querySelectorAll('[data-page]'))b.onclick=()=>pick(+b.dataset.page)
+  const save=redraw=>{
+   if(change({limits,fill:fill.checked,random:shuffle.checked,redraw})){hide();sound('select')}
+   else{refreshOptions();toast('人数不能少于当前队员数')}
+  };
+  shuffle.onchange=refreshOptions;refreshOptions();
+  apply.onclick=()=>save(false);reroll.onclick=()=>save(true)
+ }
+ function bot(i){
+  if(!isHost()||room.deal||room.slots[i])return;
+  const title=names[i&1]+' · 第 '+((i>>1)+1)+' 位';
+  function assign(pick){
+   if(!room||!change({bot:{i,pick}}))return toast('席位已变动，请重新选择');
+   hide();sound('select')
+  }
+  popup(title,'<div id="chooseBot"><button class="primary" id="botPick">球星库选电脑</button>'+
+   '<button class="secondary" id="botRandom">随机电脑球员</button>'+
+   '<button class="secondary" id="botClear">'+(room.fill?'恢复自动补位':'留给真人')+'</button></div>');
+  wire('#botPick',()=>findPlayer(room.bots[i]??0,assign,()=>bot(i)));
+  wire('#botRandom',()=>assign(randomPick(room.bots[i])));
+  wire('#botClear',()=>assign(null))
+ }
+ function randomPick(current){
+  const used=new Set(room.slots.map((u,i)=>R.at(room,i)).filter(Number.isInteger).map(R.identity));
+  if(Number.isInteger(current))used.add(R.identity(current));
+  return R.draw(used)
  }
  function results(){
   popup('本场战报','<div class="results">'+room.history.map((h,i)=>'<div><span>第 '+(i+1)+' 轮</span><b class="'+(!h.win?'goldText':'')+'">'+
@@ -241,34 +287,40 @@ globalThis.Teams=(()=>{
  }
  function paint(){
   const inLobby=room.phase==='lobby',done=room.phase==='done',u=me(),pos=mineAt(),host=isHost();
-  const last=room.history.at(-1),total=R.people(room).length;
-  const caption=inLobby?'点空位入队 · 互点席位可换位':room.phase==='sync'?'正在同步双方球员与规则…':
+  const last=room.history.at(-1);
+  const missing=room.slots.filter((v,i)=>R.enabled(room,i)&&!v&&room.bots[i]===null).length;
+  const caption=inLobby?room.deal?'全员随机 · 胜者留场':host?'点空位入队 · 胜者留场':'点空位入队 · 互点席位换位':room.phase==='sync'?'正在同步双方球员与规则…':
    (last?(last.forfeit?'离场判负 · ':'')+last.score.join(' ∶ ')+'　'+names[last.win]+'赢下第 '+room.history.length+' 轮':'');
-  const rows=side=>Array.from({length:count},(_,n)=>{
-   const i=n*2+side,v=room.slots[i],ai=!v&&room.fill;
+  const seated=side=>room.slots.reduce((n,v,i)=>n+((i&1)===side&&R.enabled(room,i)&&(v||room.fill||room.bots[i]!=null)?1:0),0);
+  const rows=side=>Array.from({length:room.limits[side]},(_,n)=>{
+   const i=n*2+side,v=room.slots[i],fixed=room.bots[i]!==null,ai=!v&&(room.fill||fixed);
+   const card=R.at(room,i);
    const cls=i===pos?'self':v?.out?'out':v&&v===active[side]&&!inLobby?'up':'';
-   const tag=!v?ai?'可加入':'＋ 加入':v.away?'已离开':v.out?'已退场':!inLobby?(v===active[side]?'出战':'候场'):
+   const tag=!v?fixed?'已指定':ai?'可加入':'＋ 加入':v.away?'已离开':v.out?'已退场':!inLobby?(v===active[side]?'出战':'候场'):
     v.swap===pos?'点此互换':u.swap===i?'等待换位':v.swap>=0?'申请换位':v.ready?'已就绪':'选人中';
-   return '<button class="lineup '+cls+'" data-seat="'+i+'" '+(!inLobby?'disabled':'')+'><i>'+String(n+1).padStart(2,'0')+'</i>'+
-    (v?avatar(v.pick)+'<b>'+roster[v.pick].title+'</b><span>'+(i===pos?'我 · ':'')+sideName(v.id)+'</span>':
-     '<b class="vacant">'+(ai?'电脑补位':'等待队友')+'</b>')+
-    '<em class="'+(v?.ready&&!v.out?'ready':'')+'">'+tag+'</em></button>'
+   const customize=inLobby&&host&&!v&&!room.deal;
+   return '<div class="slot"><button class="lineup '+cls+'" data-seat="'+i+'" '+(!inLobby||fixed&&!v?'disabled':'')+'><i>'+String(n+1).padStart(2,'0')+'</i>'+
+    (v||ai&&card!==null?avatar(card)+'<b>'+roster[card].title+'</b><span>'+(i===pos?'我 · ':'')+sideName(v?v.id:-1)+(room.limits[side]<=2?'<small class="moveLabel"> · '+roster[card].off.label+'</small>':'')+'</span>':
+     '<b class="vacant">'+(ai?'电脑随机补位':'等待队友')+'</b>')+
+    '<em class="'+(v?.ready&&!v.out?'ready':'')+'">'+tag+'</em></button>'+
+    (customize?'<button class="botSlot" data-bot="'+i+'">'+(fixed?'换电脑':'选电脑')+'</button>':'')+'</div>'
   }).join('');
-  const teams=names.map((name,i)=>'<div class="side side'+i+'"><div class="stripe"><strong>'+name+'</strong>'+
-   '<span>'+(inLobby?R.left(room,i)+' / '+count:'剩余 '+R.left(room,i)+' 人')+'</span>'+
+  const teams=names.map((name,i)=>'<div class="side side'+i+(room.limits[i]<=2?' shortSide':'')+'" style="--count:'+room.limits[i]+'"><div class="stripe"><strong>'+name+'</strong>'+
+   '<span>'+(inLobby?seated(i)+' / '+room.limits[i]:'剩余 '+R.left(room,i)+' 人')+'</span>'+
    '<b>'+(done?(i===room.champ?'擂主':''):(pos&1)===i?'我的队伍':'')+'</b></div>'+rows(i)+'</div>').join('');
-  const foot=inLobby?'<button id="pickTeam">'+avatar(mine)+'<b>换球员</b></button>'+
+  const foot=inLobby?(room.deal?'<strong class="drawn">全员随机</strong>':
+   '<button id="pickTeam">'+avatar(mine)+'<b>换球员</b></button><button id="teamRandom">'+icon('shuffle')+'随机</button>')+
    '<button id="relayMap" '+(!host?'disabled':'')+'>'+stages[room.map]+'</button>'+
    '<button id="relayRules" title="'+ruleText(room.rules)+'">'+room.rules.target+' 分 · '+(room.rules.timed?'90 秒':'不限时')+'</button>'+
    (host?'<button id="fill" aria-pressed="'+room.fill+'">电脑补位 '+(room.fill?'开':'关')+'</button>'+
-   '<button id="teamStart" class="gold" '+(R.canStart(room)?'':'disabled')+'>'+(!room.fill&&total<count*2?'还差 '+(count*2-total)+' 人':R.canStart(room)?'开赛':'等待准备')+'</button>':
+   '<button id="teamStart" class="gold" '+(R.canStart(room)?'':'disabled')+'>'+(!room.fill&&missing?'还差 '+missing+' 人':R.canStart(room)?'开赛':'等待准备')+'</button>':
    '<button id="teamReady" class="gold">'+(u.ready?'取消准备':'准备开球')+'</button>'):
    done?'<strong>'+names[room.champ]+'守擂成功</strong><button id="results">战报</button>'+
     (host?'<button class="gold" id="another">重新组队</button>':'<span>等待房主重新组队</span>'):
     '<strong>下一轮</strong><span>'+active.map(v=>roster[v.pick].title).join('　VS　')+'</span><span>胜者留场 · 新人发球</span>';
-  root.style.setProperty('--count',count);
+  const label=host&&inLobby?'<button id="teamConfig">⚙ '+format()+' · 设置</button>':'<h2>'+format()+' 擂台</h2>';
   root.style.setProperty('--arena','url("'+mediaUrl('c'+room.map)+'")');
-  root.innerHTML='<div class="teamBar"><button id="leaveTeam">‹ 退出</button><h2>'+count+'v'+count+' 组队擂台</h2>'+
+  root.innerHTML='<div class="teamBar"><button id="leaveTeam">‹ 退出</button>'+label+
    '<span>'+caption+'</span><button id="inviteTeam">房间 '+code+(inLobby?'　邀请 ↗':'')+'</button></div>'+
    '<div class="teamField">'+teams+'</div><div class="teamFoot">'+foot+'</div>'
  }
@@ -285,6 +337,12 @@ globalThis.Teams=(()=>{
   if(b.id==='results')return results();
   if(b.id==='another'&&isHost()&&R.rematch(room)){conn.lock(false);publish();return}
   if(room.phase!=='lobby')return;
+  if(b.id==='teamConfig'&&isHost())return settings();
+  if(b.dataset.bot!==undefined)return bot(+b.dataset.bot);
+  if(b.id==='teamRandom'&&!room.deal){
+   const id=randomPick(mine);
+   rememberPick(id);action({t:'pick',pick:id});sound('select');return
+  }
   if(b.dataset.seat!==undefined){
    const to=Number(b.dataset.seat);
    if(to===mineAt()&&me().swap<0)return pick();

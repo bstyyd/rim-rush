@@ -74,7 +74,7 @@
    // Decisions are made from the selected player's strengths. The tendency is
    // a game parameter, not a real-world shot-frequency statistic.
    const outside=outsideRate[u.id],postGame=[3,8,14,15,20,21,24,25,26,37].includes(u.id);
-   const fadePost=[1,11,12].includes(u.id)&&pick(84)<(u.id===1?.6:.36);
+   const fadePost=[1,11,12].includes(u.id)&&pick(84)<(u.id===1?.72:.36);
    const mismatch=u.kg-starOf(q).kg>=15&&u.cm-starOf(q).cm>=5;
    const lowBlock=pick(36)<(u.id===15?.76:u.id===14||u.id===37?.54:postGame&&mismatch?.39:0);
    const pullUp=[13,16,28,30].includes(u.id);

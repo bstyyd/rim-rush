@@ -81,7 +81,7 @@ function gameEvent(e){
   case 'rim':sound('rim');pulse(10);break;
   case 'slam':sound('land');pulse(36);break;
   case 'basket':sound(e.swish?'swish':'basket',e.three);if(who&&!e.dunk)pulse(22);break;
-  case 'overtime':toast('加时 · 下一球决胜');sound('start');break;
+  case 'overtime':toast('加时 · 领先 2 分获胜');sound('start');break;
   case 'tip':sound('catch');break;
   case 'turn':case 'violation':sound('whistle');break
  }
@@ -110,7 +110,7 @@ function finish(){
   const id=choices[win],{sprite,flip}=matchupArt(id,win,compactArt);
   const photo=sprite.complete&&sprite.naturalWidth?sprite:faceAt(id);
   const text=rack?state.score[0]+' / 30 分':won?'对决胜利':'对决失利';
-  const end=rack?'三分挑战':state.extra?'加时决胜':state.score[win]>=state.target?'率先达标':'终场';
+  const end=rack?'三分挑战':state.extra?'加时决胜':state.score[win]>=state.target?'达标并领先':'终场';
   const score=rack?best+'　'+roster[id].title:linked?scoreline():stages[stage]+'　·　'+modes[difficulty][0];
   const st=state.stats[seat];
   const info=rack?[[st.made+' / '+st.shots,'投中 / 出手'],[st.perfect,'完美出手'],[st.best,'最高连中']]:
@@ -190,8 +190,8 @@ function correct(a,b){
  const ball=b.ball.mode===a.ball.mode?delta(a.ball,b.ball,errors?.ball):null;
  return {p,ball}
 }
-function present(s,k,dt){
- const prev=previous?.period===s.period?previous:null;
+function present(s,k,dt,from=previous){
+ const prev=from?.period===s.period?from:null;
  if(!prev&&!errors)return s;
  const decay=Math.exp(-dt/48);
  function blend(a,b,offset){
@@ -289,6 +289,11 @@ function loop(){
  }
  if(!playing)return;
  if(document.hidden)return;
+ const watch=Teams.bench&&!Teams.host&&!ended?link?.watch(now):null;
+ if(watch){
+  state=watch.s;countdown=watch.cd;
+  for(const event of watch.fx)gameEvent(event)
+ }
  const idle=state.phase!=='play'||countdown>0||state.mode==='gym'&&!state.gym.partner&&state.owner===0&&
   !state.p[0].act&&!state.p[0].post&&!state.p[0].drive;
  const hz=Renderer.rate(Teams.bench,idle);
@@ -316,7 +321,7 @@ function loop(){
  const alert=state.mode==='duel'&&state.owner===seat&&state.phase==='play'?Math.ceil(state.shotClock/60):0;
  if(alert>0&&alert<=3&&alert!==clockAlert)sound('timer');
  clockAlert=alert;
- const s=present(state,Math.min(1,accum/STEP),drawMs);
+ const s=watch?.to?present(watch.to,watch.k,drawMs,state):present(state,Math.min(1,accum/STEP),drawMs);
  if(Teams.bench)s.observing=true;
  // Measure available refresh rate without counting intentional skips as lag.
  Renderer.paint(s,drawMs,seat,countdown,ended,age,drawMs/pulses);

@@ -185,7 +185,7 @@
  }
  function finishTime(s){
   if(s.mode==='rack')return end(s,0);
-  if(s.score[0]===s.score[1]){
+  if(abs(s.score[0]-s.score[1])<2){
    s.extra=true;s.time=0;
    emit(s,'overtime',s.attack)
   }else end(s,s.score[0]>s.score[1]?0:1)
@@ -254,7 +254,7 @@
   if(--s.wait>0)return;
   if(s.mode==='rack')return s.time&&s.rack.index<25?serve(s,0):end(s,0);
   if(s.mode==='gym')return resetGym(s);
-  if(s.phase==='score'&&(s.extra||max(...s.score)>=s.target))return end(s,b.last);
+  if(s.phase==='score'&&(s.extra||s.score[b.last]>=s.target)&&s.score[b.last]-s.score[1-b.last]>=2)return end(s,b.last);
   if(s.timed&&!s.time&&!s.extra){finishTime(s);if(s.winner!==null)return}
   serve(s,s.next,s.phase==='score')
  }
@@ -381,10 +381,13 @@
    const late=max(0,pressure-(a.plantShade??pressure));
    shade=clamp((max(shade,pressure*(spec?.76:.91))-.20*late)*1.16);
    const talent=min(100,min(96,raw)+max(0,raw-96)*.28,u.three+13);
-   const window=(1.04+(talent-46)*.079)*(1-.57*shade)*balance*range;
+   // A set, open perimeter shot gains a little more margin. Off-balance
+   // pull-ups and heaves retain the original dispersion.
+   const space=live&&set?clamp((u.three-56)/29)*(1-shade)*range:0;
+   const window=(1.04+.34*space+(talent-46)*.079)*(1-.57*shade)*balance*range;
    const size=clamp(window,.58,5.35);
-   const accuracy=clamp((.153+(talent-44)*.0106)*(1-.79*shade)*balance*range,.012,.75);
-   const assisted=clamp(accuracy*.554,.01,.42);
+   const accuracy=clamp((.153+.047*space+(talent-44)*.0106)*(1-.79*shade)*balance*range,.012,.75);
+   const assisted=clamp(accuracy*(.554+.043*space),.01,.42);
    return {d,worth:v,mid,close,shade,size,assisted,accuracy:live?accuracy:1,raw,penetration,corner}
   }
   // Hooks protect the release against a mismatch. A defender who holds
@@ -399,9 +402,14 @@
   }
   const long=max(0,deep-extraRange);
   const far=1/(1+long/(u.three>90?190:124)+max(0,long-185)/118);
-  const size=clamp((1.9+(raw-47)*.128+(close?1.25:0))*far*(1-.62*shade),.65,12.5);
+  const size=clamp((1.9+(raw-47)*.128+(close?1.25:0))*far*(1-.62*shade)*(live&&mid&&!paint?.91:1),.65,12.5);
   let assisted=clamp((.35+(raw-52)*.0084+(close?.09:0)+(mid?.045:0)+(p.id===37?.12:0))*(1-.84*shade)*far,.025,.95);
   let accuracy=live?1-.43*clamp((shade-.24)/.76):1;
+  if(live&&mid&&!paint){
+   const touch=clamp((u.mid-60)/40);
+   accuracy*=(.815+.105*touch)*(1-.11*shade);
+   assisted*=.84+.064*touch
+  }
   if(paint){
    const strain=clamp((a.load||0)/100);
    accuracy=clamp(1-shade*(.54-.12*edge)-.17*strain-(a.tough?.08:0),.18,1);
@@ -600,7 +608,7 @@
   const f=sign(C.rim[p.side]-p.x)||dir(p.side);
   const dx=(q.x-p.x)*f,dy=q.y-p.y;
   const seal=clamp((281-rimDistance(p))/130);
-  const width=clamp(32+(defense-65)*.37+(q.ace?12:0)-(q.tired?7:0)-leverage(p,q)*seal*10,23,61);
+  const width=clamp(35+(defense-65)*.38+(q.ace?12:0)-(q.tired?7:0)-leverage(p,q)*seal*10,26,66);
   return dx>14&&dx<129&&dx<abs(C.rim[p.side]-p.x)+19&&abs(dy)<width
  }
  // Hand blocks are resolved separately. This tracks body pressure through
@@ -727,6 +735,20 @@
   if(cross){
    const side=abs(p.y)>C.depth-68?-sign(p.y):sign(input.y)||(abs(p.y)>95?-sign(p.y):q.y>=p.y?-1:1);
    y=p.y+(spin?95:escape?123:form==='snake'||[16,34].includes(p.id)?135:108)*side;
+   // A head-on tap buys separation, not a free path through a planted guard.
+   // Steer to the open hip, beat a reach, or use a clean post spin to turn the corner.
+   const dx=(q.x-p.x)*f,cover=defenseAt(q,p),aim=abs(axis(input.y));
+   const barrier=active(s,q.side)&&!q.act&&!q.z&&dx>12&&dx<range+50&&
+    abs(q.y-p.y)<47+clamp((cover-60)/40)*27;
+   if(!backward&&barrier&&!counter&&(!spin||readSpin)){
+    const set=q.guard&&q.stance>=5&&!q.tired;
+    const hip=(p.y-q.y)*side;
+    const space=hip+(u.handle-cover)*.48+aim*33;
+    if(readSpin||set&&space<23){
+     range=min(range,max(0,dx-69));
+     y=p.y+side*min(74,abs(y-p.y)*.58)
+    }else range*=set?.945:1
+   }
    if(abs(input.y)>.68&&abs(input.x)<.38)range*=.43
   }else y=p.y+clamp(-p.y,-165,165);
   const n=strong?22:spin?p.id===24?16:20:cross?p.id===31?14:p.id===38?20:17:21;
@@ -759,6 +781,10 @@
   if(d.sway)p.y=boundY(p.y+d.sway*sin(PI*t*(d.form==='flashdrive'||d.form==='greek'?2:1)));
   if(d.form==='snake')p.y=boundY(p.y-45*sign(d.ty-d.y)*sin(PI*t*2));
   const q=s.p[1-p.side];
+  if(!d.finish&&!d.backward&&d.form!=='spin'&&d.t>1&&wall(s,p)&&abs(q.x-p.x)<56&&abs(q.y-p.y)<21&&abs(d.ty-q.y)<99){
+   const direction=sign(C.rim[p.side]-p.x)||dir(p.side);
+   p.x=boundX(q.x-direction*62);d.tx=p.x;d.x=p.x
+  }
   if(d.finish&&wall(s,p)&&d.t>1){
    p.x=boundX(q.x-p.face*min(83,max(64,(q.x-p.x)*p.face)));
    p.stop=12;clear(p);p.shield=5;p.exposed=16;emit(s,'stop',q.side,q);return

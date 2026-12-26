@@ -44,8 +44,11 @@ async function run(){
     const open=Rooms.open;Rooms.open=args=>open({...args,peerOptions:opts})
    },opts)
   };
-  const a=pages[0];await load(a);await a.pressKey('#online');await a.pressKey('[data-size="'+count+'"]');await a.pressKey('#create');
+  const a=pages[0];await load(a);await a.pressKey('#online');await a.pressKey('#customRoom');await a.pressKey('#create');
   await a.waitForSelector('#teamStart',{timeout:45000});
+  await a.pressKey('#teamConfig');
+  for(let side=0;side<2;side++)await a.pressKey('[data-side="'+side+'"][data-count="'+count+'"]');
+  await a.pressKey('#applyTeam');
   const code=await a.evaluate(()=>code);
   const countPlayers=n=>a.waitForFunction(n=>Relay.people(Teams.board).length===n,n,{timeout:45000});
   await a.pressKey('[data-seat="2"]');
@@ -68,9 +71,9 @@ async function run(){
   await all(async(pg,i)=>{
    await pg.pressKey('#pickTeam');
    if(i===0){
-    await pg.pressKey('#teamFind');await pg.fill('#lookup','Miller');
+    await pg.fill('#lookup','Miller');
     await pg.pressKey('#found button:last-child')
-   }else await pg.pressKey('[data-hero="'+(i%2===0?7:2)+'"]');
+   }else {await pg.pressKey('[data-player="'+(i%2===0?7:2)+'"]');await pg.pressKey('#found button:first-child')};
    await pg.waitForFunction(pick=>Teams.board.slots.find(u=>u.id===Teams.id).pick===pick,i===0?281:i%2===0?7:2);
    if(i)await pg.pressKey('#teamReady')
   });

@@ -47,7 +47,8 @@
    p:s.p.map(p=>[pack(p,playerKeys),p.cd.slice(),p.act&&{...p.act},p.buffer&&{...p.buffer}])}
  }
  function readState(v,ids){
-  if(!v||!pair(v.p)||!pair(v.score)||!pair(v.stats)||!H.validTarget(v.target)||typeof v.timed!=='boolean'||!v.score.every(n=>whole(n,v.target+2))||
+  if(!v||!pair(v.p)||!pair(v.score)||!pair(v.stats)||!H.validTarget(v.target)||typeof v.timed!=='boolean'||!v.score.every(n=>whole(n))||
+     max(...v.score)>v.target+2&&abs(v.score[0]-v.score[1])>4||
      !whole(v.frame)||!whole(v.period)||!whole(v.serial)||!whole(v.time,Court.match)||!whole(v.wait,90)||
      !whole(v.shotClock,Court.clock)||!whole(v.seed,4294967295)||typeof v.extra!=='boolean'||
      !slot(v.attack)||![0,1,-1].includes(v.owner)||![null,0,1].includes(v.winner)||
@@ -192,5 +193,51 @@
     phase:a.phase,extra:a.extra,events:a.events,last:a.last}
   }
  }
- globalThis.RoomSync=Object.freeze({Guest,Host,packState,readState,control,copy});
+ // Render confirmed states on a short independent timeline. A bench viewer
+ // never predicts inputs. Preserve the event order even if packets arrive together.
+ class Spectator extends Guest{
+  constructor(session,ids,now){
+   super(session,ids,now);
+   this.frames=[];this.clock=0;this.last=0;this.delay=8
+  }
+  receive(m,now){
+   const before=this.at,tick=this.tick;
+   const packet=super.receive(m,now);
+   if(!packet)return null;
+   const q=this.frames;
+   if(packet.s.winner!==null){
+    const fx=q.flatMap(row=>row.fx);q.length=0;
+    return {...packet,fx:fx.slice(-12).concat(packet.fx)}
+   }
+   const gap=(now-before)*.06;
+   // A background tab must resume at the live play, not replay the whole queue.
+   if(!q.length||gap>550*.06||m.tick-tick>32){
+    q.length=0;this.delay=8;this.clock=m.tick-this.delay;this.last=now
+   }else{
+    const jitter=Math.abs(gap-(m.tick-tick));
+    this.delay=Math.min(14,Math.max(8+jitter,this.delay-.2))
+   }
+   q.push({...packet,tick:m.tick,cd:m.cd});
+   if(q.length>20)q.shift();
+   return null
+  }
+  watch(now){
+   const q=this.frames;
+   if(!q.length)return null;
+   const latest=q.at(-1).tick;
+   const elapsed=Math.max(0,now-this.last)*.06;
+   this.last=now;
+   const ahead=latest-this.clock;
+   const speed=ahead>this.delay+5?1.09:ahead<this.delay-3?.94:1;
+   if(elapsed>30||ahead>26)this.clock=latest-this.delay;
+   else this.clock=Math.min(latest,this.clock+elapsed*speed);
+   const fx=[];
+   while(q.length>1&&q[1].tick<=this.clock)fx.push(...q.shift().fx);
+   const a=q[0],b=q[1];
+   if(this.clock>=a.tick&&a.fx.length){fx.push(...a.fx);a.fx=[]}
+   const smooth=b&&a.s.period===b.s.period&&a.s.phase===b.s.phase&&b.tick-a.tick<=15;
+   return {s:a.s,cd:a.cd,fx,to:smooth?b.s:null,k:smooth?Math.max(0,(this.clock-a.tick)/(b.tick-a.tick)):0}
+  }
+ }
+ globalThis.RoomSync=Object.freeze({Spectator,Guest,Host,packState,readState,control,copy});
 })();
