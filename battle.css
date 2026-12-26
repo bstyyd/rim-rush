@@ -1072,3 +1072,40 @@ body.in-game{position:fixed;inset:0;overflow:hidden;touch-action:none}
  #relay .shortSide .lineup:has(img) b{font-size:1.01em}
  #relay .shortSide .lineup:has(img) span{font-size:.8em}
 }
+
+/* Room options and a spectator-only lineup. Keep the court clear by default. */
+.capacity.cpuLevel b{color:#79e6e7}
+.capacity.cpuLevel button[aria-pressed=true]{background:#77e7e3}
+@media(max-height:318px){
+ #sheet:has(#setupTeam),#setupTeam{gap:4px}
+ #sheet:has(#setupTeam) .x{top:1px;font-size:16px}
+ #sheet:has(#setupTeam) h2{line-height:1.4}
+ #sheet:has(#setupTeam){padding-block:6px}
+ #setupTeam .policies label{padding-block:.14em}
+ #sheet #teamHelp{font-size:11px}
+}
+#teamLive:disabled{opacity:1;filter:none}
+#game.watching #teamLive{pointer-events:auto;min-height:clamp(27px,5.8dvmin,36px);border-color:#ffd46c9e}
+#game.watching #teamLive::after{content:"";width:.47em;height:.47em;border-right:2px solid;border-bottom:2px solid;transform:translateY(-15%) rotate(45deg)}
+#game.watching #teamLive[aria-expanded=true]::after{transform:translateY(15%) rotate(225deg)}
+#liveQueue{
+ position:absolute;z-index:4;left:var(--gutter);right:var(--gutter);
+ top:calc(var(--safe-top) + max(50px,4.52 * var(--score-size)) + clamp(31px,6.6dvmin,42px));
+ display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;
+ font-size:clamp(11px,3.23dvmin,17px);line-height:1.15
+}
+#liveQueue section{
+ --side:#ff936f;width:min(33dvmax,16.5em);min-width:0;padding:.65em;
+ background:#0b0e22e6;box-shadow:0 8px 24px #08092090;border:1px solid #849cbc72;border-radius:.8em;
+ border-top:2px solid var(--side)
+}
+#liveQueue section+section{--side:#c9a4ff}
+#liveQueue strong{display:block;color:var(--side);padding:.16em .24em .5em}
+#liveQueue div{display:flex;align-items:center;gap:.4em;padding:.36em .38em;border-radius:.33em;margin-top:2px;background:#ffffff0a}
+#liveQueue b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#liveQueue i{width:2.6em;font-size:.88em;flex:none;background:#ffffff19;border-radius:.2em;text-align:center;font-style:normal}
+#liveQueue em{font-style:normal;margin-left:auto;white-space:nowrap;font-size:.9em;color:#c0c8dd}
+#liveQueue .now{background:#ffffff19}
+#liveQueue .now em{color:var(--side)}
+#liveQueue .mine i,#liveQueue .mine em{color:#ffda58}
+#liveQueue .past{opacity:.55}

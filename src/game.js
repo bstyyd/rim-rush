@@ -291,6 +291,7 @@ function loop(){
  if(document.hidden)return;
  const watch=Teams.bench&&!Teams.host&&!ended?link?.watch(now):null;
  if(watch){
+  if(countdown>72&&watch.cd<=72||countdown>36&&watch.cd<=36)sound('timer');
   state=watch.s;countdown=watch.cd;
   for(const event of watch.fx)gameEvent(event)
  }
@@ -318,11 +319,11 @@ function loop(){
   const real=controls.age(act.key,now);
   if(real!=null)age=Math.max(0,real-act.buffer)
  }
- const alert=state.mode==='duel'&&state.owner===seat&&state.phase==='play'?Math.ceil(state.shotClock/60):0;
+ const alert=!Teams.bench&&state.mode==='duel'&&state.owner===seat&&state.phase==='play'?Math.ceil(state.shotClock/60):0;
  if(alert>0&&alert<=3&&alert!==clockAlert)sound('timer');
  clockAlert=alert;
- const s=watch?.to?present(watch.to,watch.k,drawMs,state):present(state,Math.min(1,accum/STEP),drawMs);
- if(Teams.bench)s.observing=true;
+ let s=watch?RoomSync.playback(watch):present(state,Math.min(1,accum/STEP),drawMs);
+ if(Teams.bench&&!watch)s={...s,observing:true};
  // Measure available refresh rate without counting intentional skips as lag.
  Renderer.paint(s,drawMs,seat,countdown,ended,age,drawMs/pulses);
  pulses=0;

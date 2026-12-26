@@ -50,18 +50,18 @@ async function run(){
    await a.screenshot({path:'.check/hoops/'+name+'.png'})
   };
   await load(a);await a.pressKey('#online');await a.pressKey('#customRoom');
-  await snap('create330');await a.pressKey('#create');
+  await snap('create340');await a.pressKey('#create');
   await a.waitForSelector('#teamStart',{timeout:45000});
   const code=await a.evaluate(()=>code);
-  await a.pressKey('#teamConfig');await snap('config330');
+  await a.pressKey('#teamConfig');await snap('config340');
   const countSide=(i,n)=>a.pressKey('[data-side="'+i+'"][data-count="'+n+'"]');
-  await countSide(0,5);await countSide(1,5);await a.pressKey('#applyTeam');
+  await a.pressKey('[data-cpu="2"]');await countSide(0,5);await countSide(1,5);await a.pressKey('#applyTeam');
   await a.pressKey('[data-bot="1"]');await a.pressKey('#botPick');
   await a.fill('#lookup','奥尼尔');await a.pressKey('#found button:last-child');
   assert.equal(await a.evaluate(()=>Teams.board.bots[1]),166);
   await a.pressKey('[data-bot="3"]');await a.pressKey('#botRandom');
   await a.pressKey('#teamRandom');
-  await snap('both330');
+  await snap('both340');
   const fit=async()=>a.evaluate(()=>{
    const bad=[];
    for(const el of document.querySelectorAll('.lineup,.teamBar button,.teamFoot button,.botSlot,#applyTeam,.capacity button')){
@@ -74,23 +74,31 @@ async function run(){
   });
   for(const [width,height] of [[568,265],[740,320],[844,390]]){
    await a.setViewportSize({width,height});await a.waitForTimeout(135);
-   if(width===568)await snap('short330');
-   assert.deepEqual(await fit(),[],width+'x'+height)
+   if(width===568)await snap('short340');
+   assert.deepEqual(await fit(),[],width+'x'+height);
+   await a.pressKey('#teamConfig');await a.waitForTimeout(160);
+   if(width===568)await snap('small340');
+   assert.deepEqual(await fit(),[],'options '+width+'x'+height);
+   await a.pressKey('#applyTeam')
   }
   await a.pressKey('#teamConfig');await countSide(0,2);await countSide(1,1);await a.pressKey('#applyTeam');
   await load(g,'#room='+code);await g.pressKey('#join');await g.waitForSelector('#teamReady');
   assert.deepEqual(await g.evaluate(()=>Teams.board.limits),[2,1]);
+  assert.equal(await g.evaluate(()=>Teams.board.level),2);
   assert.equal(await g.evaluate(()=>Relay.locate(Teams.board,Teams.id)),2);
   await g.pressKey('#teamRandom');await g.pressKey('#teamReady');await a.waitForSelector('#teamStart:enabled');
-  await a.pressKey('#teamConfig');await a.pressKey('#shuffleAll');await a.pressKey('#applyTeam');
+  await a.pressKey('#teamConfig');await a.pressKey('#applyTeam');
+  assert.ok(await a.isEnabled('#teamStart'));
+  await a.pressKey('#teamConfig');await a.pressKey('[data-cpu="0"]');await a.pressKey('#shuffleAll');await a.pressKey('#applyTeam');
   await g.waitForFunction(()=>!!Teams.board.deal);
   const draw=await a.evaluate(()=>Teams.board.deal);
   assert.deepEqual(draw,await g.evaluate(()=>Teams.board.deal));assert.equal(await a.isEnabled('#teamStart'),false);
-  await snap('random330');
+  await snap('random340');
   await a.pressKey('#teamConfig');await a.pressKey('#rerollTeam');
   await g.waitForFunction(first=>JSON.stringify(Teams.board.deal)!==JSON.stringify(first),draw);
   await a.pressKey('#teamConfig');await a.pressKey('#shuffleAll');await a.pressKey('#applyTeam');
-  await g.waitForSelector('#teamRandom');await snap('custom330');
+  await g.waitForSelector('#teamRandom');await snap('custom340');
+  assert.equal(await g.evaluate(()=>Teams.board.level),0);
   await g.pressKey('#teamReady');await a.pressKey('#teamStart');
   await all(pg=>pg.waitForFunction(()=>playing&&state.frame>=3));
   assert.deepEqual(await all(pg=>pg.evaluate(()=>state.p[1].pick)),[166,166]);
@@ -104,6 +112,17 @@ async function run(){
   });
   await a.pressKey('#burst');await a.pressKey('#skill');
   await g.waitForFunction(()=>samples.length>=14&&state.frame>68);
+  assert.match(await g.textContent('#teamLive'),/你是下一位/);
+  await g.setViewportSize({width:740,height:320});
+  await g.pressKey('#teamLive');await g.waitForSelector('#liveQueue:visible');
+  assert.equal(await g.locator('#liveQueue .now').count(),2);
+  assert.match(await g.textContent('#liveQueue .mine'),/下一位/);
+  assert.ok(await g.evaluate(()=>[...document.querySelectorAll('#liveQueue section')].every(el=>{
+   const r=el.getBoundingClientRect();
+   return r.bottom<=innerHeight&&(r.left>innerWidth*.6||r.right<innerWidth*.4)
+  })));
+  if(process.env.PICS)await g.screenshot({path:'.check/hoops/line340.png'});
+  await g.pressKey('#teamLive');await g.waitForSelector('#liveQueue',{state:'hidden'});
   console.log('Custom seats, assigned CPU, random redraw and spectator in-between frames passed',await g.evaluate(()=>samples.length));
   assert.deepEqual(errors,[])
  }finally{

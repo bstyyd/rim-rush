@@ -176,3 +176,41 @@ test('an offensive rebound needs an explicit tip request; body contact still cha
  assert.ok(guarded.makes>50&&guarded.makes<light.makes-9);
  assert.equal(sample(0,false).slams,0);assert.equal(sample(0,true,1).slams,0)
 });
+
+test('picking up a loose ball starts at its real position, follows the hand and preserves movement',()=>{
+ for(const i of [0,1]){
+  const s=create(0,15,{first:i}),p=s.p[i],q=s.p[1-i],f=i?-1:1;
+  p.x=980;p.y=0;q.x=980+f*355;
+  s.owner=-1;
+  const x=p.x+40*f;
+  Object.assign(s.ball,{last:1-i,mode:'free',x,y:0,z:37,age:17,blocked:true});
+  const run=()=>step(s,...(i?[{},{x:f,shoot:true}]:[{x:f,shoot:true},{}]));
+  // The catch itself has no shot input. Holding immediately after it cannot launch a shot.
+  step(s);
+  assert.equal(s.owner,i);assert.ok(Math.abs(s.ball.x-x)<.01);assert.ok(s.ball.z<38);
+  for(let n=0;n<15;n++){
+   const prior={...s.ball};run();
+   assert.ok(Math.hypot(s.ball.x-prior.x,s.ball.z-prior.z)<29);
+   assert.equal(s.stats[i].shots,0);
+   const remote=wire(s);
+   assert.equal(Motion.held(remote.p[i],remote.frame).x,s.ball.x)
+  }
+  assert.ok((p.x-980)*f>40)
+ }
+});
+
+test('a drive that flows into a dunk keeps the last live dribble as the gather origin',()=>{
+ for(const first of [0,1]){
+  const s=create(0,0,{first}),p=s.p[first],q=s.p[1-first],dir=first?-1:1;
+  p.x=Court.rim[first]-dir*230;p.y=0;q.x=p.x-dir*315;
+  for(let t=0;t<25&&p.act?.kind!=='dunk';t++){
+   const b={...s.ball},input={rush:t===0};
+   step(s,...(first?[{},input]:[input,{}]));
+   if(p.act?.kind==='dunk'){
+    assert.equal(p.act.t,0);assert.ok(wire(s));
+    assert.ok(Math.hypot(b.x-s.ball.x,b.z-s.ball.z)<1)
+   }
+  }
+  assert.equal(p.act?.kind,'dunk')
+ }
+});

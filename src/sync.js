@@ -160,14 +160,19 @@
    this.sent=data;this.sentAt=msg.seq;this.waiting=!!cd;
    return msg
   }
-  receive(m,now){
+  confirm(m,now){
    if(m.t!=='world'||m.session!==this.session||!whole(m.tick)||m.tick<=this.tick||!whole(m.cd,108)||
       !whole(m.ack,this.seq)||m.ack<this.ack||!Array.isArray(m.fx)||m.fx.length>30||
       !m.fx.every(e=>flat(e)&&position(e)&&slot(e.side)&&short(e.type)))return null;
    const s=readState(m.s,this.ids);
    if(!s||this.origin&&s.frame<this.origin.frame)return null;
-   this.origin=s;this.at=now;this.remote=Controls.hold(control(m.host));
-   this.cd=m.cd;this.tick=m.tick;this.ack=m.ack;
+   this.origin=s;this.at=now;this.cd=m.cd;this.tick=m.tick;this.ack=m.ack;
+   return s
+  }
+  receive(m,now){
+   const s=this.confirm(m,now);
+   if(!s)return null;
+   this.remote=Controls.hold(control(m.host));
    // The host already simulated these repeated held samples. Never omit
    // a real press, release or turn while reconciling a late snapshot.
    const through=this.ack+(whole(m.age,6)?m.age:0);
@@ -202,8 +207,9 @@
   }
   receive(m,now){
    const before=this.at,tick=this.tick;
-   const packet=super.receive(m,now);
-   if(!packet)return null;
+   const s=this.confirm(m,now);
+   if(!s)return null;
+   const packet={s,fx:m.fx};
    const q=this.frames;
    if(packet.s.winner!==null){
     const fx=q.flatMap(row=>row.fx);q.length=0;
@@ -229,15 +235,56 @@
    this.last=now;
    const ahead=latest-this.clock;
    const speed=ahead>this.delay+5?1.09:ahead<this.delay-3?.94:1;
-   if(elapsed>30||ahead>26)this.clock=latest-this.delay;
+   if(elapsed>30||ahead>26)this.clock=max(this.clock,latest-this.delay);
    else this.clock=Math.min(latest,this.clock+elapsed*speed);
    const fx=[];
    while(q.length>1&&q[1].tick<=this.clock)fx.push(...q.shift().fx);
    const a=q[0],b=q[1];
    if(this.clock>=a.tick&&a.fx.length){fx.push(...a.fx);a.fx=[]}
-   const smooth=b&&a.s.period===b.s.period&&a.s.phase===b.s.phase&&b.tick-a.tick<=15;
+   const smooth=b&&a.s.period===b.s.period&&a.s.phase===b.s.phase&&b.tick-a.tick<=24;
    return {s:a.s,cd:a.cd,fx,to:smooth?b.s:null,k:smooth?Math.max(0,(this.clock-a.tick)/(b.tick-a.tick)):0}
   }
  }
- globalThis.RoomSync=Object.freeze({Spectator,Guest,Host,packState,readState,control,copy});
+ // The left snapshot owns every decision until its successor is due.
+ // Sample on demand at paint rate. In particular a release, steal or dunk
+ // must not be visible one network packet before its whistle / sound.
+ function playback({s,to,k}){
+  if(!to||k<=0)return {...s,observing:true};
+  const mix=(a,b)=>a+(b-a)*k;
+  const frame=mix(s.frame,to.frame),span=to.frame-s.frame;
+  function coordinates(a,b){
+   return {...a,x:mix(a.x,b.x),y:mix(a.y,b.y),z:mix(a.z,b.z)}
+  }
+  const p=s.p.map((a,i)=>{
+   const b=to.p[i],v=coordinates(a,b);
+   v.drive=mix(a.drive,b.drive);
+   if(a.secure>=b.secure)v.secure=mix(a.secure,b.secure);
+   v.cycle=mix(a.cycle,b.cycle+(b.cycle<a.cycle-3?2*Math.PI:0));
+   v.drib=mix(a.drib,b.drib+(b.drib<a.drib?1:0))%1;
+   const d=a.act,e=b.act;
+   if(d){
+    const same=e&&d.kind===e.kind&&d.form===e.form&&d.t<=e.t;
+    const t=same?mix(d.t,e.t):min(d.n,d.t+span*k);
+    // If a release packet was lost the pose must still carry the ball
+    // until the next confirmed change of possession.
+    v.act={...d,t:d.kind==='dunk'&&s.owner===i?min(t,d.contact-.001):t};
+    if(same&&e.after>0)v.act.after=mix(d.after||0,e.after)
+   }
+   return v
+  });
+  const a=s.ball,b=to.ball;
+  const ball=coordinates(a,b);
+  if(a.mode==='carry'&&s.owner>=0){
+   // Linear interpolation between two dribbles can miss the floor entirely.
+   Object.assign(ball,Motion.held(p[s.owner],frame));ball.z=max(Court.ball,ball.z)
+  }else if(a.mode===b.mode){
+   ball.spin=mix(a.spin,b.spin);
+   if(a.mode==='flight'&&b.age-a.age===span){
+    ball.z+=Court.gravity*span*span*k*(1-k)/2;
+    ball.vz=mix(a.vz,b.vz)
+   }
+  }
+  return {...s,p,ball,visualFrame:frame,observing:true}
+ }
+ globalThis.RoomSync=Object.freeze({Spectator,playback,Guest,Host,packState,readState,control,copy});
 })();

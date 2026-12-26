@@ -85,10 +85,11 @@ async function run(){
   await a.waitForFunction(()=>state.p[0].act?.kind==='dash');
   await both(pg=>pg.waitForFunction(()=>!state.p[0].act&&state.p[0].cd[3]>0&&state.p[0].cd[1]===0&&state.owner===0));
   assert.equal(await a.evaluate(()=>state.stats[0].shots),0);
-  // Time an open mid-range jumper. Room seeds differ on purpose, so
-  // a blind auto-finish cannot be assumed to score in every game.
+  // This check needs a made basket to hand possession to the guest.
+  // Pin only this host attempt's random roll. Keep the actual timing,
+  // scoring and replication paths, including the guest's prediction.
+  const target=await a.evaluate(()=>{state.seed=4827;return roster[choices[0]].release});
   await a.keyboard.down('j');
-  const target=await a.evaluate(()=>roster[choices[0]].release);
   await a.waitForTimeout(target*1000/60-5);await a.keyboard.up('j');
   await both(pg=>pg.waitForFunction(()=>state.score[0]===2&&state.owner===1));
   // Watch the actual guest button duration survive both legs of the delay.

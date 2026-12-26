@@ -136,3 +136,57 @@ test('spectator playback spreads snapshots over ticks with jitter, then catches 
  assert.equal(link.receive({...fresh,s:RoomSync.packState(s),tick:385},6500).s.winner,1);
  assert.equal(link.pending.length,0)
 });
+
+test('team CPU level is a room rule. Identical saves preserve ready votes',()=>{
+ const b=full(2),save=level=>R.change(b,{level,map:b.map,fill:b.fill,rules:b.rules});
+ assert.equal(b.level,1);vote(b);
+ const old=structuredClone(b);
+ for(const level of [-1,null,'1',1.4,3]){
+  assert.ok(!save(level));
+  assert.ok(!R.valid({...b,level},2,1,9))
+ }
+ assert.ok(save(1));assert.deepEqual(b,old);
+ assert.ok(save(0));assert.equal(b.epoch,old.epoch+1);assert.ok(!R.canStart(b));
+ assert.ok(!R.command(b,1,{t:'ready',epoch:old.epoch,pick:1,slot:1,value:true}));
+ vote(b);assert.ok(R.open(b));assert.ok(R.prepare(b));
+ assert.notEqual(R.token(b),R.token({...b,level:2}));
+ assert.ok(R.valid(b,2,1,9));assert.ok(R.start(b));assert.ok(!save(2));
+ assert.ok(R.result(b,0,[5,2]));assert.ok(R.prepare(b));assert.ok(R.start(b));
+ assert.ok(R.result(b,0,[5,2]));assert.ok(R.rematch(b));assert.equal(b.level,0)
+});
+
+test('spectator rendering keeps the ball on the hand until release and follows the flight arc',()=>{
+ const s=H.create(13,1),r=RoomSync;
+ const snapshot=()=>r.readState(r.packState(s),[13,1]);
+ for(let i=0;i<12;i++)H.step(s,{x:.2});
+ const a=snapshot();for(let i=0;i<6;i++)H.step(s,{x:.2});
+ const b=snapshot(),ball={...a.ball};
+ const mid=r.playback({s:a,to:b,k:.5});
+ assert.equal(mid.visualFrame,15);
+ assert.equal(mid.ball.x,Motion.held(mid.p[0],15).x);assert.deepEqual(a.ball,ball);
+ let prev=snapshot();
+ for(let i=0;i<70&&s.ball.mode==='carry';i++){prev=snapshot();H.step(s,{shoot:i<7})}
+ const released=snapshot();
+ assert.equal(released.ball.mode,'flight');
+ const v=r.playback({s:prev,to:released,k:.85});
+ assert.equal(v.owner,0);assert.equal(v.ball.mode,'carry');assert.ok(!v.p[0].act.released);
+ for(let i=0;i<3;i++)H.step(s);
+ const expected=snapshot();for(let i=0;i<3;i++)H.step(s);
+ const arc=r.playback({s:released,to:snapshot(),k:.5});
+ for(const key of ['x','y','z','vz'])assert.ok(Math.abs(expected.ball[key]-arc.ball[key])<1e-7,key);
+ assert.equal(released.observing,undefined)
+});
+
+test('a stalled spectator does not rewind when resuming on the same packet',()=>{
+ const s=H.create(),r=RoomSync,link=new r.Spectator(1,[0,1],0);
+ for(let i=1;i<=36;i++){
+  H.step(s,{y:.2});
+  if(i%6===0)link.receive({t:'world',session:1,s:r.packState(s),cd:0,host:{},ack:0,tick:i,fx:[]},i*1000/60);
+  link.watch(i*1000/60)
+ }
+ const shown=link.clock;
+ link.watch(1560);assert.ok(link.clock>=shown);
+ assert.equal(link.future,null);
+ const v=link.watch(1790);
+ assert.equal(v.s.frame,36);assert.deepEqual(v.fx,[])
+});

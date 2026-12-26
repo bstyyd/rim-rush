@@ -246,7 +246,7 @@ const HUD=(()=>{
   return ''
  }
  function update(s,age,lag){
-  const meter=H.meter(s,seat);
+  const meter=Teams.bench?null:H.meter(s,seat);
   updateTeams(s);if(!Teams.bench)updateActions(s,meter,age);
   const me=s.p[seat];
   const spark=!Teams.bench&&prefs.assist&&s.phase==='play'&&s.mode!=='rack'&&me.trait>0;

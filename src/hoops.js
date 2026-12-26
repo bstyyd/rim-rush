@@ -25,7 +25,7 @@
   rebounds:0,offensive:0,goaltends:0,deflections:0,dunkMisses:0,perfect:0,streak:0,best:0,loss:0,bonus:0});
  const makePlayer=(id,side)=>({
   id:player(id).id,pick:pick(id),chain:0,secure:0,limit:100,side,x:0,y:0,z:0,vx:0,vy:0,face:dir(side),pose:'idle',act:null,drive:0,
-  cycle:side*PI,drib:.025,guard:false,lookUp:false,prev:0,energy:34,hot:0,cd:[0,0,0,0,0],jumpCd:0,
+  caughtX:null,caughtZ:null,cycle:side*PI,drib:.025,guard:false,lookUp:false,prev:0,energy:34,hot:0,cd:[0,0,0,0,0],jumpCd:0,
   fresh:0,burst:0,shield:0,stop:0,ace:0,turn:0,retreat:0,
   trait:0,brake:0,stamina:100,rest:0,tired:false,sprinting:false,chase:0,post:0,postCd:0,stance:0,pressure:0,exposed:0,runTicks:0
  });
@@ -84,7 +84,7 @@
   for(const body of s.p){
    body.chain=0;leavePost(body);body.chase=body.exposed=body.runTicks=body.pressure=0;body.sprinting=false;body.stance=0
   }
-  p.buffer=null;p.secure=10;
+  p.buffer=null;p.secure=10;p.caughtX=p.caughtZ=null;
   p.fresh=93;p.shield=shield;p.drib=0;p.brake=0;
   p.guard=false;p.lookUp=false;
   p.face=sign(C.rim[i]-p.x)||dir(i);
@@ -488,8 +488,9 @@
   if(!rack&&(u.source===66||u.source===142||u.source===88&&p.brake)&&rimDistance(p)<340)loft+=7;
   if(!rack&&u.trait==='中'&&!atRim&&value(p)!==3)rise+=p.hot?10:6;
   const tx=p.x+ahead*reach,ty=p.y+lane;
-  const load=p.pressure;
+  const load=p.pressure,fromDrive=p.act?.kind==='dash';
   const a=moveStart(p,'shot',delay+tempo+52,style,tx,ty);
+  if(fromDrive){a.origin=M.local(p,s.ball.x,s.ball.z);a.roll=s.ball.spin}
   if(post)a.load=load;
   Object.assign(a,{style,key,special,planted,braked,delay,center:delay+tempo,rise,shift,buffer,motion:form,loft,after:0,
    released:false,auto:false,chosen:-1,releaseAt:0,fromX:p.x,fromY:p.y,backdown:post});
@@ -601,7 +602,7 @@
  }
  // An established defender occupies the launch lane. Cutting around a hip,
  // beating an outstretched hand or facing an unplanted pursuer keeps the lane open.
- function wall(s,p){
+ function wall(s,p,launch=rimDistance(p)<=225){
   const q=s.p[1-p.side];
   const defense=defenseAt(q,p);
   if(!active(s,q.side)||q.stance<(defense>=88?5:defense<64?10:7)||!q.guard||q.act||q.z>0)return false;
@@ -609,7 +610,14 @@
   const dx=(q.x-p.x)*f,dy=q.y-p.y;
   const seal=clamp((281-rimDistance(p))/130);
   const width=clamp(35+(defense-65)*.38+(q.ace?12:0)-(q.tired?7:0)-leverage(p,q)*seal*10,26,66);
-  return dx>14&&dx<129&&dx<abs(C.rim[p.side]-p.x)+19&&abs(dy)<width
+  const run=abs(C.rim[p.side]-p.x);
+  if(dx<=14||dx>=run+19)return false;
+  if(!launch)return dx<129&&abs(dy)<width;
+  // Follow the gather toward the basket. A distant help defender needs
+  // a tighter angle. Leave the outside shoulder and baseline open.
+  const help=clamp((dx-86)/132);
+  const lane=dy+p.y*min(.62,dx/max(run,1)*.66);
+  return abs(lane)<width*(1-help*.7)
  }
  // Hand blocks are resolved separately. This tracks body pressure through
  // the gather and the jump, so waiting under the hoop is a real defensive read.
@@ -667,6 +675,9 @@
   const contact=clamp(round((putback?17:24)+abs(p.x-hoop)*.038+(rev?5:0)+gather),putback?19:25,45);
   p.face=f;
   const a=moveStart(p,'dunk',contact+25,form,hoop+(rev?53:-55)*f,0);
+  // A drive can turn into a dunk in the middle of an action tick.
+  // Capture the dribble before the first airborne pose replaces it.
+  if(!putback){a.origin=M.local(p,s.ball.x,s.ball.z);a.roll=s.ball.spin}
   const power=clamp((u.dunk-52)/50);
   const rise=clamp(114+(power-.7)*18-(u.height-1)*126+(p.hot?9:0),92,133);
   if(combo)a.combo=combo;
@@ -741,13 +752,15 @@
    const barrier=active(s,q.side)&&!q.act&&!q.z&&dx>12&&dx<range+50&&
     abs(q.y-p.y)<47+clamp((cover-60)/40)*27;
    if(!backward&&barrier&&!counter&&(!spin||readSpin)){
-    const set=q.guard&&q.stance>=5&&!q.tired;
+    // Stance develops over several ticks. A defender who starts bracing
+    // just before the move can already cut off a drive into their chest.
+    const set=q.guard&&!q.tired?clamp(q.stance/(cover>=88?5:cover<64?9:7)):0;
     const hip=(p.y-q.y)*side;
-    const space=hip+(u.handle-cover)*.48+aim*33;
-    if(readSpin||set&&space<23){
+    const space=hip+(u.handle-cover)*.48+aim*(hip>=0?33:17);
+    if(readSpin||set&&space<23-(1-set)*38){
      range=min(range,max(0,dx-69));
      y=p.y+side*min(74,abs(y-p.y)*.58)
-    }else range*=set?.945:1
+    }else range*=1-.055*set
    }
    if(abs(input.y)>.68&&abs(input.x)<.38)range*=.43
   }else y=p.y+clamp(-p.y,-165,165);
@@ -777,17 +790,23 @@
  }
  function driveStep(s,p,d){
   const t=clamp(d.t/d.n),k=d.escape?ease(t):d.form==='snake'?.15*t+.85*t**2:1-(1-t)**1.53;
+  const before=p.x;
   p.x=mix(d.x,d.tx,k);p.y=mix(d.y,d.ty,ease(d.escape?t*1.45:t));
   if(d.sway)p.y=boundY(p.y+d.sway*sin(PI*t*(d.form==='flashdrive'||d.form==='greek'?2:1)));
   if(d.form==='snake')p.y=boundY(p.y-45*sign(d.ty-d.y)*sin(PI*t*2));
   const q=s.p[1-p.side];
-  if(!d.finish&&!d.backward&&d.form!=='spin'&&d.t>1&&wall(s,p)&&abs(q.x-p.x)<56&&abs(q.y-p.y)<21&&abs(d.ty-q.y)<99){
-   const direction=sign(C.rim[p.side]-p.x)||dir(p.side);
-   p.x=boundX(q.x-direction*62);d.tx=p.x;d.x=p.x
-  }
-  if(d.finish&&wall(s,p)&&d.t>1){
-   p.x=boundX(q.x-p.face*min(83,max(64,(q.x-p.x)*p.face)));
-   p.stop=12;clear(p);p.shield=5;p.exposed=16;emit(s,'stop',q.side,q);return
+  if(!d.backward&&d.t>1&&wall(s,p,false)){
+   const f=p.face,front=(q.x-p.x)*f;
+   if(d.finish){
+    // Never snap the attacker backwards on a late defensive rotation.
+    p.x=boundX(before+f*max(0,min((p.x-before)*f,(q.x-before)*f-64)));
+    p.stop=12;clear(p);p.shield=5;p.exposed=16;emit(s,'stop',q.side,q);return
+   }
+   if(d.form!=='spin'&&front<56&&abs(q.y-p.y)<21){
+    // Resolve against the current bodies, not the final dash destination.
+    // Keep the lateral portion of the move so the dribbler can pull up.
+    d.tx=d.x=p.x=before;p.chain=0
+   }
   }
   const price=d.strong?FUEL.skill:FUEL.dunk;
   const soft=starOf(p).dunk<65||!fit(p,price);
@@ -1097,6 +1116,13 @@
    const d=moveStart(p,'catch',clamp(round(sqrt(start)*1.65),7,18),'catch',p.x+p.face*13,p.y);
    d.rise=start;p.secure=max(p.secure,d.n+3)
   }else clear(p)
+  // Start the gather at the actual rebound, even on a quick putback.
+  // Ground recoveries stay mobile and use the existing input protection.
+  const origin=M.local(p,b.x,b.z);
+  if(p.act){
+   p.act.origin=origin;p.act.roll=b.spin
+  }else [p.caughtX,p.caughtZ]=origin;
+  attach(s,p.side)
  }
  function board(s){
   const b=s.ball;
@@ -1219,7 +1245,7 @@
  function advanceAction(s,p,input){
   const d=p.act;
   if(!d)return;
-  if(d.t===0&&s.owner===p.side&&['dunk','dash','shot','fake'].includes(d.kind)){
+  if(d.t===0&&!d.origin&&s.owner===p.side&&['dunk','dash','shot','fake'].includes(d.kind)){
    d.origin=M.local(p,s.ball.x,s.ball.z);d.roll=s.ball.spin
   }
   d.t++;

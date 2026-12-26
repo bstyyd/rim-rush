@@ -390,7 +390,7 @@ if(muted)setMute(true);
 wire('#sound',()=>{setMute(!muted);sound('tap')});
 let nextPulse=0;
 function pulse(duration){
- if(!prefs.haptic||document.hidden||performance.now()<nextPulse)return;
+ if(!prefs.haptic||Teams.bench||document.hidden||performance.now()<nextPulse)return;
  nextPulse=performance.now()+75;
  try{navigator.vibrate(duration)}catch{}
 }

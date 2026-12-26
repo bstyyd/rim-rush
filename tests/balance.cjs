@@ -174,3 +174,33 @@ test('midrange timing has some variance, while open threes reward a planted shoo
  assert.ok(shotRate({id:13,range:515,tap:true})>.42);
  assert.ok(shotRate({id:13,range:515,offset:4})>.66)
 });
+
+test('a set defender in the takeoff lane forces a contested finish on either side of the old distance cutoff',()=>{
+ for(const side of [0,1])for(const dx of [119,127,128,129,130,136,145,151]){
+  for(const angle of [0,65]){
+   const {p,q,step}=setup(0,15,side,150,dx);
+   q.guard=true;q.stance=20;q.y=angle;
+   step({rush:true},{burst:true});
+   assert.equal(p.act?.kind,angle?'dunk':'shot',JSON.stringify({side,dx,angle}))
+  }
+  const {p,q,step}=setup(0,15,side,150,dx);
+  step({rush:true});
+  assert.equal(p.act?.kind,'dunk');assert.ok(!q.guard)
+ }
+});
+
+test('bracing early buys time before a full stance. The unguarded shoulder remains the better route',()=>{
+ const beat=(stance,aim)=>{
+  let count=0;
+  for(let n=0;n<120;n++){
+   const {p,q,step,f}=setup(1,35,n,427,75+n%10*9);
+   q.y=Math.floor(n/10)*6-33;q.guard=!!stance;q.stance=stance;
+   const y=-aim*Math.sign(q.y);
+   for(let t=0;t<22;t++)step({burst:t===0,x:f,y},{burst:true});
+   if((p.x-q.x)*f>5)count++
+  }
+  return count
+ };
+ const late=beat(2,0),braced=beat(4,0),set=beat(10,0),outside=beat(4,1),into=beat(4,-1);
+ assert.ok(set<braced&&braced<late&&outside>braced+15&&into<braced,{late,braced,set,outside,into})
+});

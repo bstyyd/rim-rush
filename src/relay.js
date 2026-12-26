@@ -5,13 +5,14 @@
  const validPick=id=>Number.isInteger(id)&&id>=0&&id<Cards.length;
  const number=n=>Number.isSafeInteger(n)&&n>=0&&n<1e8;
  const side=n=>n===0||n===1;
+ const skill=n=>side(n)||n===2;
  const validRules=r=>!!r&&Hoops.validTarget(r.target)&&typeof r.timed==='boolean';
  const member=(id,pick)=>({id,pick,ready:id<=0,out:false,away:false,swap:-1});
  function create(size,pick,map,rules={target:5}){
   if(!sizeOK(size)||!validPick(pick)||!number(map))throw Error('Invalid relay');
   const slots=Array(size*2).fill(null);
   slots[0]=member(0,pick);
-  return {size,limits:[size,size],bots:slots.map(()=>null),deal:null,slots,map,rules:Hoops.rules(rules),fill:false,epoch:0,phase:'lobby',
+  return {size,limits:[size,size],bots:slots.map(()=>null),deal:null,slots,map,rules:Hoops.rules(rules),fill:false,level:1,epoch:0,phase:'lobby',
    game:0,seed:1,first:0,history:[],champ:-1}
  }
  const locate=(b,id)=>b.slots.findIndex(u=>u?.id===id);
@@ -64,18 +65,24 @@
  function change(b,opts){
   if(b.phase!=='lobby'||!validRules(opts.rules)||!number(opts.map)||typeof opts.fill!=='boolean')return false;
   const random=opts.random??!!b.deal;
-  if(typeof random!=='boolean')return false;
+  const level=opts.level===undefined?b.level:opts.level;
+  if(typeof random!=='boolean'||!skill(level))return false;
   if(opts.limits&&(!Array.isArray(opts.limits)||opts.limits.length!==2||!opts.limits.every(sizeOK)||opts.bot))return false;
   const sizing=opts.limits&&opts.limits.some((n,i)=>n!==b.limits[i]);
+  const rules=Hoops.rules(opts.rules);
+  let changed=sizing||level!==b.level||opts.map!==b.map||opts.fill!==b.fill||random!==!!b.deal||
+   random&&opts.redraw||rules.target!==b.rules.target||rules.timed!==b.rules.timed;
   if(sizing&&!resize(b,opts.limits))return false;
   if(opts.bot){
    const {i,pick}=opts.bot;
    if(random||!enabled(b,i)||b.slots[i]||pick!==null&&!validPick(pick))return false;
+   changed=changed||b.bots[i]!==pick;
    b.bots[i]=pick
   }
+  if(!changed)return true;
   if(!random)b.deal=null;
   else if(!b.deal||sizing||opts.redraw)b.deal=deal(b);
-  b.rules=Hoops.rules(opts.rules);b.map=opts.map;b.fill=opts.fill;b.epoch++;
+  b.level=level;b.rules=rules;b.map=opts.map;b.fill=opts.fill;b.epoch++;
   for(const u of people(b)){u.ready=u.id===0;u.swap=-1}
   return true
  }
@@ -123,7 +130,7 @@
  // An acknowledgement covers both sides, players, rule set and opening check.
  function token(b){
   const {game,map,rules,first}=b;
-  return JSON.stringify([game,b.seed,map,rules.target,rules.timed,first,...pair(b).flatMap(u=>[u.id,u.pick])])
+  return JSON.stringify([game,b.seed,map,b.level,rules.target,rules.timed,first,...pair(b).flatMap(u=>[u.id,u.pick])])
  }
  function start(b){
   if(b.phase!=='sync')return false;
@@ -172,7 +179,7 @@
    !Array.isArray(b.bots)||b.bots.length!==b.slots.length||!b.bots.every((n,i)=>n===null||enabled(b,i)&&validPick(n))||
    b.deal!==null&&(!Array.isArray(b.deal)||b.deal.length!==b.slots.length||!b.deal.every((n,i)=>enabled(b,i)?validPick(n):n===null))||
    !validRules(b.rules)||!number(b.map)||b.map>=mapCount||!number(b.epoch)||!number(b.game)||!Number.isInteger(b.seed)||b.seed<1||b.seed>4294967295||
-   !side(b.first)||typeof b.fill!=='boolean'||!['lobby','between','sync','playing','done'].includes(b.phase))return false;
+   !side(b.first)||!skill(b.level)||typeof b.fill!=='boolean'||!['lobby','between','sync','playing','done'].includes(b.phase))return false;
   const ids=new Set();
   for(const [i,u] of b.slots.entries()){
    if(!enabled(b,i)){if(u!==null)return false;continue}

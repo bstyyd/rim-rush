@@ -243,19 +243,21 @@ function createRenderer(canvas,demo=false){
   if(badges.length)badges=badges.filter(d=>d.t<d.n);
   if(ghosts.length)ghosts=ghosts.filter(d=>d.t<d.n);
   if(announce)announce.t+=k;
-  if(s.frame===last)return;
-  last=s.frame;
+  // A bench viewer may paint several distinct positions per snapshot.
+  const sample=s.observing?Math.floor(s.visualFrame??s.frame):s.frame;
+  if(sample===last)return;
+  last=sample;
   const b=s.ball,d=s.p[b.last]?.act;
   const flight=b.mode==='flight',carry=b.mode==='carry'&&d?.kind==='dunk';
   if((flight||carry||b.blocked&&b.age<9)&&!reduced){
-   paths.unshift({x:b.x,y:sy(b),frame:s.frame});
-   while(paths.length>15||s.frame-paths.at(-1).frame>16)paths.pop()
+   paths.unshift({x:b.x,y:sy(b),frame:sample});
+   while(paths.length>15||sample-paths.at(-1).frame>16)paths.pop()
   }else paths=[];
   for(const p of s.p){
    const a=p.act,i=p.side;
    if(reduced||!a||!['dash','dunk','shot','steal'].includes(a.kind)){tails[i]=[];continue}
-   tails[i].unshift({x:p.x,y:sy(p)-113,frame:s.frame});
-   while(tails[i].length>8||s.frame-tails[i].at(-1).frame>9)tails[i].pop();
+   tails[i].unshift({x:p.x,y:sy(p)-113,frame:sample});
+   while(tails[i].length>8||sample-tails[i].at(-1).frame>9)tails[i].pop();
    if(lite||resting||Math.floor(a.t)%4||a.kind==='shot'&&(!a.special||a.released)||a.kind==='dunk'&&a.t>a.contact)continue;
    const prev=tails[i][3];
    if(!prev||hypot(p.x-prev.x,sy(p)-113-prev.y)<15)continue;

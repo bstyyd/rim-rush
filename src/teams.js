@@ -2,11 +2,11 @@
 // either side. Spectators only receive confirmed snapshots and never send inputs.
 globalThis.Teams=(()=>{
  'use strict';
- const revision = '3.3.0-e389ff4c5d5c';
+ const revision = '3.4.0-e53138a926b2';
  // An older open tab may have acquired a new service worker between
  // first paint and its first team invitation. Never mix the two builds.
  if(revision!==Rooms.revision)return {active:false,bench:false,stale:true};
- const root=$('#relay'),badge=$('#teamLive'),R=Relay;
+ const root=$('#relay'),badge=$('#teamLive'),queue=$('#liveQueue'),R=Relay;
  const names=['赤队','紫队'];
  let room=null,self=-1,count=0,mine=0,bench=false,announced=false,active=[];
  let nextTimer=0,syncTimer=0,acks=null,queues=null,serial=0,seen=0;
@@ -31,14 +31,16 @@ globalThis.Teams=(()=>{
  }
  function exit(){
   clearTimeout(syncTimer);clearTimeout(nextTimer);
-  root.hidden=true;root.textContent='';badge.hidden=true;
+  root.hidden=true;root.textContent='';badge.hidden=true;showQueue(false);
   game.classList.remove('watching');
   room=queues=acks=null;bench=false;active=[];self=-1;count=0;
   return mine
  }
  function change(opts){
+  const epoch=room?.epoch;
   if(!isHost()||!room||!R.change(room,{map:room.map,rules:room.rules,fill:room.fill,...opts}))return false;
-  publish();return true
+  if(epoch!==room.epoch)publish();
+  return true
  }
  function join(id){
   if(!isHost()||!room)return;
@@ -93,6 +95,30 @@ globalThis.Teams=(()=>{
    if(R.result(room,state.winner,state.score))afterRound()
   },720)
  }
+ function nextUp(side){
+  return room.slots.find((u,i)=>u&&!u.out&&(i&1)===side&&u!==active[side])
+ }
+ // The panel never pauses a live room. Rebuild only for lineup changes.
+ function showQueue(on){
+  queue.hidden=!on;
+  badge.setAttribute('aria-expanded',String(on));
+  if(!on){queue.textContent='';return}
+  queue.innerHTML=names.map((name,side)=>{
+   const next=nextUp(side);
+   const rows=room.slots.map((v,i)=>{
+    if(!v||(i&1)!==side)return '';
+    const status=v.away?'离开':v.out?'退场':v===active[side]?'出战':v===next?'下一位':'候场';
+    const who=v.id===self?'我':v.id<0?'CPU':v.id===0?'房主':'#'+v.id;
+    return '<div class="'+(v.out?'past':v===active[side]?'now':v.id===self?'mine':'')+'">'+
+     '<i>'+who+'</i><b>'+roster[v.pick].title+'</b><em>'+status+'</em></div>'
+   }).join('');
+   return '<section><strong>'+name+' · 剩余 '+R.left(room,side)+' 人</strong>'+rows+'</section>'
+  }).join('')
+ }
+ badge.onclick=()=>{if(bench&&playing)showQueue(queue.hidden)};
+ game.addEventListener('pointerdown',e=>{
+  if(!queue.hidden&&!badge.contains(e.target)&&!queue.contains(e.target))showQueue(false)
+ });
  function display(){
   if(stage!==room.map)changeMap(room.map);
   matchRules=Hoops.rules(room.rules);
@@ -108,9 +134,11 @@ globalThis.Teams=(()=>{
    const side=active.findIndex(v=>v.id===self);
    bench=side===-1;seat=bench?mineAt()&1:side;
    const [a,b]=remaining();
-   badge.hidden=false;
+   badge.hidden=false;badge.disabled=!bench;
+   if(!queue.hidden)showQueue(!startNew&&bench);
    badge.textContent='第 '+(room.history.length+1)+' 轮　赤 '+a+' ∶ '+b+' 紫　'+
-    (bench?(u.out?'观战 · 已退场':'观战 · 候场'):names[seat]+' · 出战');
+    (bench?(u.out?'观战 · 已退场':nextUp(seat)===u?'观战 · 你是下一位':'观战 · 候场'):names[seat]+' · 出战');
+   badge.setAttribute('aria-label',badge.textContent+(bench?'，查看出场顺序':''));
    game.classList.toggle('watching',bench);
    if(!startNew)return;
    root.hidden=true;choices=active.map(v=>v.pick);
@@ -118,6 +146,7 @@ globalThis.Teams=(()=>{
    return
   }
   if(playing){
+   showQueue(false);
    playing=paused=ended=false;
    clearTimeout(finishTimer);controls.reset();hide();previous=errors=link=null;
    Renderer.clearFX();game.hidden=true;badge.hidden=true;
@@ -169,7 +198,7 @@ globalThis.Teams=(()=>{
  function step(at,input){
   if(!playing||ended)return;
   const waiting=countdown>0;
-  if(waiting){
+  if(waiting&&(!bench||isHost())){
    countdown--;
    if(countdown===72||countdown===36)sound('timer');
    if(!countdown)controls.rebase?.(at)
@@ -183,7 +212,7 @@ globalThis.Teams=(()=>{
    }
    return
   }
-  const local=active.map((u,i)=>u.id===0?input:u.id<0?CPU.cpu(state,i,1):queues[i].next(at));
+  const local=active.map((u,i)=>u.id===0?input:u.id<0?CPU.cpu(state,i,room.level):queues[i].next(at));
   link.at=Math.min(...active.map((u,i)=>u.id>0?queues[i].at:at));
   if(!waiting){
    previous=capture(state);Hoops.step(state,...local);
@@ -232,9 +261,12 @@ globalThis.Teams=(()=>{
  }
  function settings(){
   const limits=room.limits.slice();
+  let level=room.level;
   const line=(n,side)=>'<div class="capacity"><b>'+names[side]+'</b>'+
    [1,2,3,4,5].map(num=>'<button data-side="'+side+'" data-count="'+num+'" aria-pressed="'+(num===n)+'">'+num+'</button>').join('')+'</div>';
   popup('自定义房间','<section id="setupTeam">'+limits.map(line).join('')+
+   '<div class="capacity cpuLevel"><b>电脑</b>'+modes.slice(0,3).map(([name,tip],i)=>
+    '<button data-cpu="'+i+'" title="'+tip+'">'+name+'</button>').join('')+'</div>'+
    '<div class="policies"><label><input id="allowCPU" type="checkbox">空位电脑补齐</label>'+
    '<label><input id="shuffleAll" type="checkbox">全员随机</label></div>'+
    '<p id="teamHelp"></p><div class="buttons"><button id="rerollTeam" class="secondary">重新抽签</button>'+
@@ -242,6 +274,7 @@ globalThis.Teams=(()=>{
   const shuffle=$('#shuffleAll'),fill=$('#allowCPU'),reroll=$('#rerollTeam'),apply=$('#applyTeam');
   shuffle.checked=!!room.deal;fill.checked=room.fill;
   function refreshOptions(){
+   for(const el of sheet.querySelectorAll('[data-cpu]'))el.setAttribute('aria-pressed',+el.dataset.cpu===level);
    reroll.hidden=!shuffle.checked||!room.deal;
    $('#teamHelp').textContent=shuffle.checked?'真人和电脑统一抽签，球员不重复。重新组队时再抽。':
     '胜者留场，败者换人。回房间点空位旁的「选电脑」可指定球员。';
@@ -254,8 +287,9 @@ globalThis.Teams=(()=>{
   for(const el of sheet.querySelectorAll('[data-count]'))el.onclick=()=>{
    limits[+el.dataset.side]=+el.dataset.count;refreshOptions()
   };
+  for(const el of sheet.querySelectorAll('[data-cpu]'))el.onclick=()=>{level=+el.dataset.cpu;refreshOptions()};
   const save=redraw=>{
-   if(change({limits,fill:fill.checked,random:shuffle.checked,redraw})){hide();sound('select')}
+   if(change({limits,level,fill:fill.checked,random:shuffle.checked,redraw})){hide();sound('select')}
    else{refreshOptions();toast('人数不能少于当前队员数')}
   };
   shuffle.onchange=refreshOptions;refreshOptions();
@@ -321,7 +355,7 @@ globalThis.Teams=(()=>{
   const label=host&&inLobby?'<button id="teamConfig">⚙ '+format()+' · 设置</button>':'<h2>'+format()+' 擂台</h2>';
   root.style.setProperty('--arena','url("'+mediaUrl('c'+room.map)+'")');
   root.innerHTML='<div class="teamBar"><button id="leaveTeam">‹ 退出</button>'+label+
-   '<span>'+caption+'</span><button id="inviteTeam">房间 '+code+(inLobby?'　邀请 ↗':'')+'</button></div>'+
+   '<span>'+caption+(inLobby&&(room.fill||room.bots.some(n=>n!==null))?' · '+modes[room.level][0]+'电脑':'')+'</span><button id="inviteTeam">房间 '+code+(inLobby?'　邀请 ↗':'')+'</button></div>'+
    '<div class="teamField">'+teams+'</div><div class="teamFoot">'+foot+'</div>'
  }
  root.addEventListener('click',e=>{

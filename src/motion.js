@@ -87,6 +87,7 @@
    a.near[1]-=16;
    return
   }
+  const dribble=a.ball;
   const cross=s==='cross'||s==='snake'||act.escape;
   const rush=act.strong;
   a.lean+=(rush?.25:cross?.20:.14)*r;
@@ -108,6 +109,15 @@
   if(t>.54){a.far=ballhand;a.near=[-36-21*r,121+5*r]}
   else{a.near=ballhand;a.far=[74+14*r,127+8*r]}
   a.roll=8*t;
+  // Bounce from the outside hand back into the live dribble instead of
+  // switching hands instantly when the dash ends.
+  if(dribble&&act.n-act.t<6){
+   const k=ease((act.t-act.n+6)/6);
+   const v=lerp(a.ball,dribble,k);
+   v[1]=max(C.ball/starOf(p).height,v[1]-47*bell(k));
+   setBall(a,v,k<.5?1:0);
+   a[a.hand?'far':'near'][1]=max(62,v[1]+10)
+  }
  }
  function gatherPose(a,p,g){
   const u=starOf(p),style=g.style,m=g.motion;
@@ -332,7 +342,8 @@
    if(d.kind==='catch'){
     const down=ease(t);
     a.tilt=-.16*(1-t);
-    setBall(a,[37,222-102*down],0,true);
+    const settle=ease((t-.42)/.58);
+    setBall(a,lerp([37,222-102*down],a.ball||[0,100],settle),0,true);
     a.near[1]-=15;a.hip[1]+=7*(1-t);
     a.back[0]+=16*(1-t);a.front[1]+=24*(1-t)
    }
@@ -346,8 +357,16 @@
   }
   // Bring the ball up from its actual dribble position. A running gather never
   // teleports from the bouncing hand to the far side of the player's chest.
-  if(carry&&a0?.origin&&a.ball&&a0.t<8){
-   const o=a0.origin,t=ease(a0.t/8);
+  if(carry&&!a0&&p.secure>0&&p.caughtX!=null){
+   const t=ease((10-p.secure)/9);
+   const v=lerp([p.caughtX,p.caughtZ],a.ball,t);
+   setBall(a,v);
+   a.near[1]=max(57,v[1]+10);
+   a.hip[1]-=16*(1-t);a.lean+=.24*(1-t)
+  }
+  const gather=a0?.kind==='catch'?min(5,a0.n*.45):8;
+  if(carry&&a0?.origin&&a.ball&&a0.t<gather){
+   const o=a0.origin,t=ease(a0.t/gather);
    const v=lerp(o,a.ball,t);
    v[1]+=11*bell(t);
    a.ball=v;
