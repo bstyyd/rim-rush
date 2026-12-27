@@ -23,6 +23,23 @@
   const k=v/hypot(x,y);
   return {x:x*k,y:y*k}
  }
+ // Pace paints on display timestamps. JS callbacks delivered a few ms
+ // early/late must not turn a 60 Hz panel into alternating 16/33 ms draws.
+ class DisplayClock {
+  reset(){this.due=0;this.last=0;this.pulses=0;this.hz=0}
+  constructor(){this.reset()}
+  take(stamp,hz){
+   this.pulses++;
+   if(hz&&hz===this.hz&&stamp+.6<this.due)return false;
+   const interval=hz?1000/hz:0;
+   const missed=stamp-this.due;
+   if(hz!==this.hz||!this.due||missed>interval*.8)this.due=stamp;
+   this.due+=interval;this.hz=hz;
+   this.refresh=this.last?min(100,stamp-this.last)/this.pulses:0;
+   this.last=stamp;this.pulses=0;
+   return true
+  }
+ }
  class Timeline {
   constructor(){this.reset()}
   reset(){
@@ -214,5 +231,5 @@
   }
   return {autoKeys,setKeyMode,rebase,read:t=>deck.read(t),age:(key,t)=>deck.age(key,t),reset,get stick(){return {x,y}}}
  }
- globalThis.Controls=Object.freeze({Timeline,radial,STEP,isMobile,install,hold,mapping,keyLabels});
+ globalThis.Controls=Object.freeze({DisplayClock,Timeline,radial,STEP,isMobile,install,hold,mapping,keyLabels});
 })();

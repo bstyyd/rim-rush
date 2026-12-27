@@ -4,7 +4,7 @@
   'use strict';
   const namespace = 'rimrush-hoops-v2-';
   const label = 'rimrush-game-v2';
-  const revision = '3.4.0-e53138a926b2';
+  const revision = '3.5.0-203510023ab0';
   const full = '房间已满，请换一个房间号';
   const busy = '本场擂台已开始，请等房主重新开局';
   const validSize = n => [1, 3, 5].includes(n);
@@ -75,6 +75,11 @@
     }
     function send(value, to) {
       const packet = ['play', value];
+      if (host && Array.isArray(to)) {
+        let sent=false;
+        for(const id of to)sent=transmit(connections.get(id),packet)||sent;
+        return sent;
+      }
       if (!host || to !== undefined) return transmit(connections.get(host ? to : 0), packet);
       let sent = false;
       for (const c of connections.values()) sent = transmit(c, packet) || sent;
@@ -85,9 +90,15 @@
       opened = true;
       clearTimeout(deadline);
       clearTimeout(reconnect);
+      let lastCheck=performance.now();
       heartbeat = setInterval(() => {
         const now = performance.now();
+        // The browser may deliver a suspended timer before its queued
+        // messages. Allow one heartbeat exchange before evicting a peer.
+        const resumed=now-lastCheck>6000;
+        lastCheck=now;
         for (const c of connections.values()) {
+          if(resumed)c.seen=Math.max(c.seen,now-9500);
           if (now - c.seen > 14000) evict(c, lost);
           else transmit(c, ['keep']);
         }
@@ -174,6 +185,7 @@
       peer.on('open', () => {
         if (done || current !== peer || settled()) return;
         registered = true;
+        clearTimeout(reconnect);
         retryCount = 0;
         clearTimeout(deadline);
         if (host) {
@@ -207,17 +219,25 @@
           stop(offline);
         }
       });
+      function retryDirectory() {
+        if(done||settled()||current!==peer||!peer.disconnected||peer.destroyed)return;
+        clearTimeout(reconnect);
+        retryCount++;
+        // Once a team room is live its ordered data channels do not
+        // depend on the public directory. Keep the match during outages.
+        if(!opened&&retryCount>3)return stop(offline);
+        reconnect=setTimeout(()=>{
+          if(done||settled()||current!==peer||!peer.disconnected||peer.destroyed)return;
+          try{peer.reconnect()}catch{retryDirectory()}
+        },Math.min(8000,1000*retryCount))
+      }
       peer.on('disconnected', () => {
-        // Losing the directory does not invalidate an established WebRTC channel.
-        if (done || settled() || current !== peer) return;
-        if (!host || !registered || ++retryCount > 3) return stop(offline);
-        onStatus('正在恢复房间连接…', number);
+        if(done||settled()||current!==peer)return;
+        if(!host||!registered)return stop(offline);
+        onStatus('正在恢复房间连接…',number);
         clearTimeout(deadline);
-        deadline = setTimeout(() => stop(offline), 15000);
-        reconnect = setTimeout(() => {
-          if (done || settled() || current !== peer || !peer.disconnected) return;
-          try { peer.reconnect(); } catch { stop(offline); }
-        }, 1000 * retryCount);
+        if(!opened)deadline=setTimeout(()=>stop(offline),15000);
+        retryDirectory()
       });
     }
 

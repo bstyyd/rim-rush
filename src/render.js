@@ -17,6 +17,7 @@ function createRenderer(canvas,demo=false){
  let touch=false,lo=.26,hi=.67;
  let slow=0,fast=0,ratio=1,lite=false,detail='auto',vibration=0,view=null;
  let played=0,lastPaint=0,resting=false;
+ let recovery=0,displayMs=0;
  let dots=[],waves=[],paths=[],badges=[],ghosts=[],last=-1,period=0,net=[0,0],announce=null;
  let tails=[[],[]],resizeAtPaint=true,renderMs=0,aim=null;
  function resize(){
@@ -54,27 +55,44 @@ function createRenderer(canvas,demo=false){
  }
  function tune(value){
   if(detail===value)return;
-  detail=value;ratio=1;lite=value==='economy';slow=fast=0;resizeAtPaint=true
+  detail=value;ratio=1;lite=value==='economy';slow=fast=recovery=0;resizeAtPaint=true
  }
- function adaptive(dt,cost){
+ function adaptive(dt,cost,ms){
   renderMs=mix(renderMs,cost,.054);
-  if(detail!=='auto'||dt<=0||dt>=110)return;
-  if(dt>22.5||renderMs>12){slow++;fast=0}
-  else if(dt<18.7&&cost<9){fast++;slow=max(0,slow-.37)}
-  if(slow>15){
+  if(detail!=='auto'||dt<=0||dt>=100||ms<=0)return;
+  // Count actual time under pressure, rather than letting a high-refresh
+  // display promote quality twice as fast. Do not chase isolated spikes.
+  if(dt<21)displayMs=displayMs?mix(displayMs,dt,.045):dt;
+  recovery=max(0,recovery-ms);
+  if(dt>22.5||renderMs>12){
+   slow+=min(ms,40);fast=0
+  }else if(dt<18.7&&cost<9){
+   fast+=ms;slow=max(0,slow-ms*.36)
+  }else fast=max(0,fast-ms);
+  if(slow>480){
    slow=fast=0;lite=true;
+   recovery=resting?18000:9500;
    if(ratio>.58){ratio=max(.58,ratio-.16);resizeAtPaint=true}
-  }else if(fast>327){
+  }else if(!recovery&&fast>(resting?12000:5500)){
    slow=fast=0;
    if(ratio<1){ratio=min(1,ratio+.105);resizeAtPaint=true}
    if(ratio>.93)lite=false
   }
  }
- // Keep controls on the simulation clock even in the cooler 30 fps mode.
  function rate(bench,idle){
-  if(bench)return idle||detail==='economy'||mobile&&ratio<=.74?30:60;
-  if(!mobile)return 0;
-  return detail==='economy'||idle||detail==='auto'&&ratio<=.6?30:60
+  if(!bench&&!mobile)return 0;
+  if(idle||detail==='economy')return 30;
+  if(detail==='auto'){
+   if(ratio<=.6)return 30;
+   // Use whole screen refresh intervals when a warm 90/120 Hz mobile
+   // display needs relief. Input and collision ticks are always 60 Hz.
+   if(mobile&&displayMs){
+    if((resting||lite)&&displayMs>10.3&&displayMs<12.1)return 45;
+    if(lite&&displayMs>7.6&&displayMs<9.2)return 40
+   }
+   if(bench&&ratio<=.74)return 30
+  }
+  return 60
  }
  function frame(s,ms,seat){
   const b=s.ball,a=s.p[s.attack],q=s.p[1-s.attack];
@@ -384,7 +402,8 @@ function createRenderer(canvas,demo=false){
  }
  function drawPlayer(s,p,seat){
   aura(p);
-  c.save();c.translate(p.x,sy(p));A.draw(c,p,s.visualFrame??s.frame,faceAt(p.pick),s.owner===p.side,null,useKit());c.restore()
+  const holds=s.owner===p.side;
+  c.save();c.translate(p.x,sy(p));A.draw(c,p,s.visualFrame??s.frame,faceAt(p.pick),holds,holds?s.heldPose:null,useKit());c.restore()
  }
  function meters(s,seat,age){
   const mobile=B/dpr<535;
@@ -395,7 +414,7 @@ function createRenderer(canvas,demo=false){
    const x=view.x+view.w*(.5+.395*side),y=view.y+view.h*.408;
    pin(x,y,s.attack===seat?yellow:'#b0e4ff',side===1?'右筐 →':'← 左筐',size*.95)
   }
-  const ownMeter=H.meter(s,seat);
+  const ownMeter=s.observing?null:H.meter(s,seat);
   if(!ownMeter)aim=null;
   for(const p of s.p){
    const i=p.side,j=seat===i,own=s.owner===i;
@@ -427,7 +446,7 @@ function createRenderer(canvas,demo=false){
     type(label,0,0,size*.86,ink,'center',0,.085);
     poly([-8,size*.56,8,size*.56,0,size*.96],tint,ink,1.5);c.restore()
    }
-   if(j&&own&&s.mode!=='rack'&&!meter&&(!a||a.kind==='dash')){
+   if(!s.observing&&j&&own&&s.mode!=='rack'&&!meter&&(!a||a.kind==='dash')){
     const info=H.rating(s,p),blocked=H.wall(s,p),dunk=H.canDunk(p)&&!blocked;
     const text=p.post?'背身':blocked?'受阻':dunk?'可扣':info.close?'上篮':info.worth+' 分';
     const col=p.post?'#70ffde':blocked||info.shade>.5?'#ff9f5a':dunk?yellow:info.d>720?'#ffc385':mint;
@@ -502,7 +521,11 @@ function createRenderer(canvas,demo=false){
   if(lost)return;
   if(mobile){
    const now=performance.now();
-   played=now-lastPaint>45000?0:played+min(100,ms);
+   if(now-lastPaint>45000){
+    played=displayMs=recovery=slow=fast=0;
+    if(detail==='auto'){ratio=1;lite=false;resizeAtPaint=true}
+   }
+   played+=min(100,ms);
    lastPaint=now;
    const next=detail==='auto'&&played>90000;
    if(next!==resting){resting=next;resizeAtPaint=true}
@@ -536,7 +559,7 @@ function createRenderer(canvas,demo=false){
   particlePaint();
   if(!count&&!done)meters(s,seat,age);
   overlay(s,count,done,seat);
-  adaptive(refreshMs,performance.now()-start)
+  adaptive(refreshMs,performance.now()-start,ms)
  }
  return {paint,event,reset,tune,rate,clearFX,dispose:()=>observer.disconnect(),get view(){return view},
   metrics:()=>({width:W,height:B,ratio:round(dpr*100)/100,lite,resting,renderMs})}

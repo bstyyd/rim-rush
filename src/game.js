@@ -35,7 +35,7 @@ function start(mode){
  state.cpu=!linked;
  countdown=mode==='gym'?0:108;
  HUD.init(state);TouchLayout.apply();Renderer.reset();
- lastWatch=due=pulses=0;
+ lastWatch=0;displayClock.reset();
  HUD.update(state,null,0);
  Renderer.paint(Teams.bench?{...state,observing:true}:state,0,seat,countdown);
  accum=0;lastTime=performance.now();sound('start')
@@ -170,14 +170,16 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){
   window.Sfx?.backing?.(false);
   if(playing&&!linked&&!paused&&!ended)pauseMenu()
- }else{lastTime=performance.now();accum=0;previous=errors=null}
+ }else{lastTime=performance.now();lastWatch=accum=0;displayClock.reset();previous=errors=null}
 });
 
 // Interpolate only visual coordinates between fixed ticks. Never smooth the input
 // vector, the shot meter, an official score or the simulation's collision bodies.
 function capture(s){
- const pose=p=>({...p,act:p.act&&{...p.act}});
- return {period:s.period,frame:s.frame,ball:{...s.ball},p:[pose(s.p[0]),pose(s.p[1])]}
+ const pose=({x,y,z,drive,cycle,drib,act})=>({x,y,z,drive,cycle,drib,
+  act:act&&{kind:act.kind,form:act.form,t:act.t,after:act.after}});
+ const {x,y,z,mode}=s.ball;
+ return {period:s.period,frame:s.frame,ball:{x,y,z,mode},p:[pose(s.p[0]),pose(s.p[1])]}
 }
 function delta(a,b,old){
  const x=a.x-b.x+(old?.x||0),y=a.y-b.y+(old?.y||0),z=a.z-b.z+(old?.z||0);
@@ -230,17 +232,19 @@ function receive(m,from){
  const now=performance.now();
  if(!seat){link.receive(m,now);return}
  if(!rulesEqual(m.s,matchRules))return;
- const data=link.receive(m,now);
+ applyWorld(link.enqueue(m,now))
+}
+function applyWorld(data){
  if(!data)return;
  const before=state;
  state=data.s;
- countdown=Math.min(countdown,m.cd);
- errors=correct(before,state);previous=null;
+ countdown=Math.min(countdown,data.cd);
+ errors=Teams.bench?null:correct(before,state);previous=null;
  for(const ev of data.fx)gameEvent(ev);
  if(state.winner!==null)finish()
 }
 function step(at){
- const held=controls.read(at);
+ const held=Teams.bench?{}:controls.read(at);
  if(Teams.active)return Teams.step(at,held);
  if(countdown>0){
   countdown--;
@@ -251,7 +255,7 @@ function step(at){
    else{
     link.next(at);
     const m=link.frame(state,countdown,{});
-    if(m)conn.send(m)
+    if(m)conn.send(RoomSync.compact(m))
    }
   }
   return
@@ -263,7 +267,7 @@ function step(at){
   for(const e of state.events)gameEvent(e);
   if(linked){
    const m=link.frame(state,0,held);
-   if(m)conn.send(m)
+   if(m)conn.send(RoomSync.compact(m))
   }
  }else{
   const m=link.sample(held,false);
@@ -276,32 +280,28 @@ function step(at){
  if(previous.period!==state.period)errors=null;
  if(!ended&&state.winner!==null)finish()
 }
-let lastWatch=0,due=0,audioAt=0,pulses=0,drawnOwner,drawnPost;
-function loop(){
+const displayClock=new Controls.DisplayClock();
+let lastWatch=0,audioAt=0,drawnOwner,drawnPost;
+function loop(stamp){
  requestAnimationFrame(loop);
  const now=performance.now();
  if(now>=audioAt){mixAudio();audioAt=now+50}
  if(!playing||paused||ended&&modal.open)return;
+ if(link?.batch&&!ended)applyWorld(link.flush());
  const elapsed=Math.max(0,Math.min(now-lastTime,150));lastTime=now;accum+=elapsed;
+ if(Teams.bench&&!Teams.host)accum=0;
  while(accum>=STEP&&!ended&&playing){
   accum-=STEP;
   step(now-accum)
  }
  if(!playing)return;
  if(document.hidden)return;
- const watch=Teams.bench&&!Teams.host&&!ended?link?.watch(now):null;
- if(watch){
-  if(countdown>72&&watch.cd<=72||countdown>36&&watch.cd<=36)sound('timer');
-  state=watch.s;countdown=watch.cd;
-  for(const event of watch.fx)gameEvent(event)
- }
  const idle=state.phase!=='play'||countdown>0||state.mode==='gym'&&!state.gym.partner&&state.owner===0&&
   !state.p[0].act&&!state.p[0].post&&!state.p[0].drive;
- const hz=Renderer.rate(Teams.bench,idle);
- const interval=hz?1000/hz:0;
- pulses++;
+ const waiting=Teams.bench&&!Teams.host&&!ended&&now-link.at>500;
+ const hz=waiting?15:Renderer.rate(Teams.bench,idle);
  const post=!!state.p[seat].post;
- if(hz&&now+.9<due&&now-lastWatch+.9<interval){
+ if(!displayClock.take(stamp??now,hz)){
   // The action labels change immediately, even between low-power frames.
   if(!Teams.bench&&(drawnOwner!==state.owner||drawnPost!==post)){
    drawnOwner=state.owner;drawnPost=post;
@@ -310,12 +310,19 @@ function loop(){
   return
  }
  drawnOwner=state.owner;drawnPost=post;
- due=(Math.abs(now-due)>interval?now:Math.min(now+.9,due))+interval;
+ // A waiting guest has no simulation to advance. Sample the buffered
+ // timeline only once per actual paint, including on 120 Hz phones.
+ const watch=Teams.bench&&!Teams.host&&!ended?link?.watch(now):null;
+ if(watch){
+  if(countdown>72&&watch.cd<=72||countdown>36&&watch.cd<=36)sound('timer');
+  state=watch.s;countdown=watch.cd;
+  for(const event of watch.fx)gameEvent(event)
+ }
  const drawMs=lastWatch?Math.min(100,now-lastWatch):elapsed;
  lastWatch=now;
  const act=state.p[seat].act;
  let age=null;
- if(act?.kind==='shot'&&!act.released&&act.chosen<0){
+ if(!Teams.bench&&act?.kind==='shot'&&!act.released&&act.chosen<0){
   const real=controls.age(act.key,now);
   if(real!=null)age=Math.max(0,real-act.buffer)
  }
@@ -325,8 +332,7 @@ function loop(){
  let s=watch?RoomSync.playback(watch):present(state,Math.min(1,accum/STEP),drawMs);
  if(Teams.bench&&!watch)s={...s,observing:true};
  // Measure available refresh rate without counting intentional skips as lag.
- Renderer.paint(s,drawMs,seat,countdown,ended,age,drawMs/pulses);
- pulses=0;
+ Renderer.paint(s,drawMs,seat,countdown,ended,age,displayClock.refresh);
  HUD.update(state,age,link?now-link.at:0)
 }
 if(compactArt)previewIcons(true);

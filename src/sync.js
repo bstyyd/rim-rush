@@ -46,6 +46,87 @@
    score:score.slice(),ball:{...s.ball},stats:s.stats.map(st=>pack(st,statKeys)),
    p:s.p.map(p=>[pack(p,playerKeys),p.cd.slice(),p.act&&{...p.act},p.buffer&&{...p.buffer}])}
  }
+ // Each world stands alone. Send only differences from a shared blank court,
+ // never differences from the previous packet. A congested peer can skip a
+ // movement update without needing a retransmit or losing shot precision.
+ const defaults=packState(sample);
+ if(playerKeys.length>52||statKeys.length>52)throw Error('Snapshot mask exhausted');
+ const meta='owner attack shotClock phase wait frame period time extra serial seed next score'.split(' ');
+ function sparse(row,base){
+  let mask=0;
+  const data=[0];
+  for(let i=0;i<base.length;i++){
+   if(row[i]===base[i])continue;
+   mask+=2**i;data.push(row[i])
+  }
+  data[0]=mask;return data
+ }
+ function restore(data,base){
+  if(!Array.isArray(data)||!whole(data[0],2**base.length-1)||data.length>base.length+1)return null;
+  let bits=data[0],j=1;
+  const row=base.slice();
+  for(let i=0;bits;i++,bits=Math.floor(bits/2))if(bits%2)row[i]=data[j++];
+  return j===data.length?row:null
+ }
+ // Optional action fields are sparse too. An unfamiliar move stays in
+ // object form so adding a skill never silently strips its new fields.
+ function columns(fields){
+  const keys=fields.split(' '),indices=new Map(keys.map((k,i)=>[k,i])),base=keys.map(()=>undefined);
+  if(keys.length>52)throw Error('Too many fields');
+  return {
+   encode(value){
+    if(!value)return null;
+    const row=base.slice();
+    for(const k of Object.keys(value)){
+     const i=indices.get(k);
+     if(i===undefined)return value;
+     row[i]=value[k]
+    }
+    return sparse(row,base)
+   },
+   decode(data){
+    if(!Array.isArray(data))return data;
+    const row=restore(data,base);
+    if(!row)return false;
+    const obj={};
+    for(let i=0;i<keys.length;i++)if(row[i]!==undefined)obj[keys[i]]=row[i];
+    return obj
+   }
+  }
+ }
+ const ballFields=columns('mode x y z vx vy vz spin last age worth style id tries perfect auto lay special life shield bank board attempt banked glassHigh rimHit span theta lr r0 rattled fall counted missed blocked loose tip dunk putback');
+ const actionFields=columns('kind form t n x y tx ty finish strong backward escape origin roll specialForm sway radius style key special planted braked delay center rise shift buffer motion loft after released auto chosen releaseAt fromX fromY backdown tough plantShade crowd gathered air pursuit putback peak contact reverse turn dir legs rim distance');
+ const shotFields=columns('frame side mark space perfect worth style auto delta shade');
+ const lastFields=columns('frame side points tag swish style kind');
+ function compact(msg){
+  const s=msg.s;
+  const data=pack(s,meta);
+  data.push(ballFields.encode(s.ball),shotFields.encode(s.release),lastFields.encode(s.last));
+  for(let i=0;i<2;i++){
+   const [row,cd,act,buffer]=s.p[i];
+   data.push(sparse(row,defaults.p[i][0]),sparse(cd,defaults.p[i][1]),actionFields.encode(act),buffer,sparse(s.stats[i],defaults.stats[i]))
+  }
+  return {...msg,s:{target:s.target,timed:s.timed,winner:s.winner,data}}
+ }
+ function expand(msg){
+  const s=msg?.s;
+  if(!s||s.data===undefined)return msg;
+  const a=s.data;
+  if(!Array.isArray(a)||a.length!==meta.length+13)return null;
+  let j=meta.length;
+  const result=unpack(a.slice(0,j),meta);
+  result.target=s.target;result.timed=s.timed;result.winner=s.winner;
+  result.ball=ballFields.decode(a[j++]);result.release=shotFields.decode(a[j++]);result.last=lastFields.decode(a[j++]);
+  if(!result.ball||result.release===false||result.last===false)return null;
+  result.p=[];result.stats=[];
+  for(let i=0;i<2;i++){
+   const row=restore(a[j++],defaults.p[i][0]),cd=restore(a[j++],defaults.p[i][1]),act=actionFields.decode(a[j++]);
+   if(!row||!cd||act===false)return null;
+   result.p.push([row,cd,act,a[j++]]);
+   result.stats.push(restore(a[j++],defaults.stats[i]))
+  }
+  return {...msg,s:result}
+ }
  function readState(v,ids){
   if(!v||!pair(v.p)||!pair(v.score)||!pair(v.stats)||!H.validTarget(v.target)||typeof v.timed!=='boolean'||!v.score.every(n=>whole(n))||
      max(...v.score)>v.target+2&&abs(v.score[0]-v.score[1])>4||
@@ -151,7 +232,10 @@
   sample(data,cd){
    if(this.origin)data={...data,serial:this.origin.serial};
    const last=this.sent,msg=this.input(data,cd);
-   const steady=last&&data.serial===last.serial&&!!cd===this.waiting&&data.x===last.x&&data.y===last.y&&
+   // Small thumb movements still run locally at 60 Hz. Batch only the
+   // tiny drift between refreshes. Never defer a stop, turn or button edge.
+   const close=(x,y)=>x===y||x*y>0&&abs(x-y)<.065;
+   const steady=last&&data.serial===last.serial&&!!cd===this.waiting&&close(data.x,last.x)&&close(data.y,last.y)&&
     data.sprint===last.sprint&&!data.tap&&!data.up&&buttons.every(k=>data[k]===last[k]);
    if(steady&&msg.seq-this.sentAt<(cd||!data.x&&!data.y?6:3)){
     if(!cd)this.pending.at(-1).quiet=true;
@@ -164,23 +248,41 @@
    if(m.t!=='world'||m.session!==this.session||!whole(m.tick)||m.tick<=this.tick||!whole(m.cd,108)||
       !whole(m.ack,this.seq)||m.ack<this.ack||!Array.isArray(m.fx)||m.fx.length>30||
       !m.fx.every(e=>flat(e)&&position(e)&&slot(e.side)&&short(e.type)))return null;
-   const s=readState(m.s,this.ids);
+   const world=expand(m);
+   const s=world&&readState(world.s,this.ids);
    if(!s||this.origin&&s.frame<this.origin.frame)return null;
    this.origin=s;this.at=now;this.cd=m.cd;this.tick=m.tick;this.ack=m.ack;
    return s
   }
-  receive(m,now){
+  // A burst after a radio stall may contain several old snapshots in
+  // one paint interval. Validate each, then replay unacked inputs just
+  // once against the newest world. Results bypass the animation clock.
+  enqueue(m,now){
    const s=this.confirm(m,now);
    if(!s)return null;
+   const fx=this.batch?.fx;
+   this.batch={m,fx:fx?.length?fx.concat(m.fx).slice(-36):m.fx};
+   return s.winner===null?null:this.flush()
+  }
+  receive(m,now){
+   const prior=this.tick;
+   const result=this.enqueue(m,now);
+   return result||(this.tick===prior?null:this.flush())
+  }
+  flush(){
+   if(!this.batch)return null;
+   const {m,fx}=this.batch,s=this.origin;
+   this.batch=null;
    this.remote=Controls.hold(control(m.host));
    // The host already simulated these repeated held samples. Never omit
    // a real press, release or turn while reconciling a late snapshot.
    const through=this.ack+(whole(m.age,6)?m.age:0);
    this.pending=this.pending.filter(row=>row.seq>this.ack);
    while(this.pending[0]?.quiet&&this.pending[0].seq<=through)this.pending.shift();
-   this.future=copy(s);
-   if(!m.cd&&s.winner===null)for(const {data} of this.pending.slice(-16))this.advance(data);
-   return {s:this.view(),fx:m.fx}
+   const live=s.phase==='play'&&!m.cd&&s.winner===null;
+   this.future=live?copy(s):s;
+   if(live)for(let i=max(0,this.pending.length-16);i<this.pending.length;i++)this.advance(this.pending[i].data);
+   return {s:this.view(),fx,cd:m.cd}
   }
   advance(input){
    const s=this.future;
@@ -220,8 +322,10 @@
    if(!q.length||gap>550*.06||m.tick-tick>32){
     q.length=0;this.delay=8;this.clock=m.tick-this.delay;this.last=now
    }else{
-    const jitter=Math.abs(gap-(m.tick-tick));
-    this.delay=Math.min(14,Math.max(8+jitter,this.delay-.2))
+    // A late batch is one delay spike, not a reason to chase each
+    // packet. Grow the cushion quickly and ease it off in host time.
+    const span=m.tick-tick;
+    this.delay=min(17,max(7,gap+1,7+abs(gap-span),this.delay-.045*span))
    }
    q.push({...packet,tick:m.tick,cd:m.cd});
    if(q.length>20)q.shift();
@@ -234,14 +338,17 @@
    const elapsed=Math.max(0,now-this.last)*.06;
    this.last=now;
    const ahead=latest-this.clock;
-   const speed=ahead>this.delay+5?1.09:ahead<this.delay-3?.94:1;
-   if(elapsed>30||ahead>26)this.clock=max(this.clock,latest-this.delay);
-   else this.clock=Math.min(latest,this.clock+elapsed*speed);
+   // Slow gently near an empty buffer. Don't skip an entire dribble
+   // when a short burst finally arrives, even after a few missed paints.
+   const low=ahead<6&&this.delay>9;
+   const speed=low?.24+ahead*.12:ahead<this.delay-3?.92:ahead>this.delay+4?1.10:1;
+   if(elapsed>30||ahead>41)this.clock=max(this.clock,latest-this.delay);
+   else this.clock=min(latest,this.clock+elapsed*speed);
    const fx=[];
    while(q.length>1&&q[1].tick<=this.clock)fx.push(...q.shift().fx);
    const a=q[0],b=q[1];
    if(this.clock>=a.tick&&a.fx.length){fx.push(...a.fx);a.fx=[]}
-   const smooth=b&&a.s.period===b.s.period&&a.s.phase===b.s.phase&&b.tick-a.tick<=24;
+   const smooth=b&&a.s.period===b.s.period&&b.tick-a.tick<=24;
    return {s:a.s,cd:a.cd,fx,to:smooth?b.s:null,k:smooth?Math.max(0,(this.clock-a.tick)/(b.tick-a.tick)):0}
   }
  }
@@ -274,9 +381,12 @@
   });
   const a=s.ball,b=to.ball;
   const ball=coordinates(a,b);
+  let heldPose=null;
   if(a.mode==='carry'&&s.owner>=0){
    // Linear interpolation between two dribbles can miss the floor entirely.
-   Object.assign(ball,Motion.held(p[s.owner],frame));ball.z=max(Court.ball,ball.z)
+   const holder=p[s.owner];
+   heldPose=Motion.sample(holder,true,frame);
+   Object.assign(ball,Motion.point(holder,heldPose.ball||[50,182]));ball.z=max(Court.ball,ball.z)
   }else if(a.mode===b.mode){
    ball.spin=mix(a.spin,b.spin);
    if(a.mode==='flight'&&b.age-a.age===span){
@@ -284,7 +394,7 @@
     ball.vz=mix(a.vz,b.vz)
    }
   }
-  return {...s,p,ball,visualFrame:frame,observing:true}
+  return {...s,p,ball,heldPose,visualFrame:frame,observing:true}
  }
- globalThis.RoomSync=Object.freeze({Spectator,playback,Guest,Host,packState,readState,control,copy});
+ globalThis.RoomSync=Object.freeze({Spectator,playback,Guest,Host,compact,expand,packState,readState,control,copy});
 })();

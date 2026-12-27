@@ -125,13 +125,20 @@
   function kit(u){
     if(kits.has(u))return kits.get(u);
     const sheet=document.createElement('canvas');
-    sheet.width=4*168;sheet.height=2*216;
+    sheet.width=4*168;sheet.height=2*216+120;
     const pen=sheet.getContext('2d');
     pen.lineJoin='round';pen.lineCap='round';
     for(let i=0;i<8;i++){
       pen.setTransform(3,0,0,3,(i%4)*168+63,(i>>2)*216+60);
       const near=!!(i%2);
       pieces[i](pen,u,near,sleeveFor(u,near))
+    }
+    // Reuse the same 3x sheet for the moving hands, waist and elbow
+    // details. They still rotate independently at the live joint positions.
+    pen.setTransform(3,0,0,3,90,465);waist(pen,u);
+    for(let i=0;i<2;i++){
+      pen.setTransform(3,0,0,3,240+i*120,480);fingers(pen,u,!!i);
+      pen.setTransform(3,0,0,3,480+i*120,492);jointCap(pen,u,elbowTint(u,!!i))
     }
     sheet.addEventListener('contextlost',()=>{if(kits.get(u)===sheet)kits.delete(u)});
     if(kits.size>=4)kits.delete(kits.keys().next().value);
@@ -338,31 +345,49 @@
     link(c, shoulder, elbow, u.width);
     part(c,sheet,near?5:4,u,near,sleeve);
     c.restore();
-    const elbowColor = sleeve || ((u.id === 8 && !near) || u.id === 9 ? white : u.skin);
+    const elbowColor=elbowTint(u,near);
     dot(c, ...elbow, 9.2 * u.width, elbowColor, ink, 1.65);
     link(c, elbow, hand, u.width);
     part(c,sheet,near?7:6,u,near,sleeve);
     c.restore();
-    dot(c, ...elbow, 8.5 * u.width, elbowColor);
     c.save(); c.translate(...elbow); c.rotate(Math.atan2(hand[0] - shoulder[0], shoulder[1] - hand[1]));
-    shape(c, 'M-9 -4 L-5 3 L3 5 Q-8 5 -9 9Z', '#120a294d');
-    shape(c, 'M7 -7 L8 1 L5 6 L5 0Z', '#ffd3aa77');
+    if(sheet)c.drawImage(sheet,near?540:420,432,120,120,-20,-20,40,40);
+    else jointCap(c,u,elbowColor);
     c.restore();
   }
-  function palm(c, u, hand, target, open, follow, relaxed) {
+  function elbowTint(u,near){
+    return sleeveFor(u,near)||((u.id===8&&!near)||u.id===9?white:u.skin)
+  }
+  function jointCap(c,u,tint){
+    dot(c,0,0,8.5*u.width,tint);
+    shape(c, 'M-9 -4 L-5 3 L3 5 Q-8 5 -9 9Z', '#120a294d');
+    shape(c, 'M7 -7 L8 1 L5 6 L5 0Z', '#ffd3aa77');
+  }
+  function palm(c, u, sheet, hand, target, open, follow, relaxed) {
     c.save(); c.translate(...hand);
     c.rotate(relaxed ? .14 : target ? Math.atan2(hand[0] - target[0], target[1] - hand[1]) : follow ? -.83 : hand[1] < -158 ? -2.7 : -1.04);
     c.scale(relaxed?.46:.66,.76);
-    if (target || open || follow) {
+    const spread=target||open||follow;
+    if(sheet)c.drawImage(sheet,spread?300:180,432,120,120,-20,-16,40,40);
+    else fingers(c,u,spread);
+    c.restore()
+  }
+  function fingers(c,u,spread){
+    if (spread) {
       shape(c, 'M-7 -4 L-12 1 L-16 7 Q-17 11 -13 9 L-9 6 L-8 15 Q-5 18 -4 14 L-3 7 L-2 17 Q1 19 2 15 L3 6 L5 15 Q9 18 9 12 L8 5 L12 10 Q15 11 14 6 L8 -2 L5 -5Z', u.skin, ink, 1.8);
       shape(c, 'M-6 -2 L1 -3 L6 1 L-3 3Z M-13 5 L-9 2 L-14 8 M-7 9 L-6 14 L-6 7 M-1 8 L1 14 L0 6 M5 7 L8 14 L7 7', u.shine);
     } else {
       shape(c, 'M-8 -6 L6 -6 L10 -1 L8 7 L5 9 L-7 8 L-10 4Z', u.skin, ink, 2);
       shape(c, 'M-6 -3 L5 -4 L7 1 L2 1 L0 4 L-4 3Z', u.shine);
     }
-    c.restore();
   }
-
+  function waist(c,u){
+    shape(c,'M-23 -4 Q-26 9 -17 15 L-5 25 L0 25 L8 18 L24 11 L21 -2Z',u.id===4?'#241d44':u.shirt);
+    shape(c,'M-21 1 L-5 9 L-10 7 L-4 16 L-1 9 L-2 6 L14 3 L0 11 L20 7 L6 16 L-3 25 L-6 20 L-15 15 L-8 17Z','#09081d68');
+    shape(c,'M-21 0 L-7 1 L-16 5 M4 2 L20 0 L10 5Z','#ffffff5c');
+    shape(c,'M-24 -2 Q-5 1 24 -3 L22 4 Q0 8 -23 4Z',u.id===4?'#241d44':u.trim,ink,1.4);
+    shape(c,'M-15 1 Q4 3 19 0 M1 1 L3 9 M4 2 L7 7',null,'#fff8e297',1.13);
+  }
 
   // The torso is independent from the shoulders. Bake its stitches and lettering
   // once per direction, so a quick turn never mirrors a number or redraws text.
@@ -450,14 +475,11 @@
     const nearTarget=held&&Math.hypot(l[0]-held[0],l[1]-held[1])<24?held:null;
     leg(c,u,v,false,sheet);
     arm(c,u,sheet,far,r,false);
-    if(!farTarget)palm(c,u,r,null,a.open||r[1]<-178,0,a.relaxed);
+    if(!farTarget)palm(c,u,sheet,r,null,a.open||r[1]<-178,0,a.relaxed);
     leg(c,u,v,true,sheet);
     c.save();c.translate(v.x,v.y);c.scale(u.width,1);
-    shape(c,'M-23 -4 Q-26 9 -17 15 L-5 25 L0 25 L8 18 L24 11 L21 -2Z',u.id===4?'#241d44':u.shirt);
-    shape(c,'M-21 1 L-5 9 L-10 7 L-4 16 L-1 9 L-2 6 L14 3 L0 11 L20 7 L6 16 L-3 25 L-6 20 L-15 15 L-8 17Z','#09081d68');
-    shape(c,'M-21 0 L-7 1 L-16 5 M4 2 L20 0 L10 5Z','#ffffff5c');
-    shape(c,'M-24 -2 Q-5 1 24 -3 L22 4 Q0 8 -23 4Z',u.id===4?'#241d44':u.trim,ink,1.4);
-    shape(c,'M-15 1 Q4 3 19 0 M1 1 L3 9 M4 2 L7 7',null,'#fff8e297',1.13);
+    if(sheet)c.drawImage(sheet,0,432,180,120,-30,-11,60,40);
+    else waist(c,u);
     c.restore();
     c.save();c.translate(v.x,v.y);c.rotate(a.lean);c.scale(body,v.trunk);
     c.drawImage(shirtSprite(u,flip),-44,-91,88,100);
@@ -473,8 +495,8 @@
       c.save();c.translate(...held);c.scale(1+squash,1-squash);
       ball(c,0,0,Court.ball/u.height,a.roll);c.restore()
     }
-    if(farTarget)palm(c,u,r,farTarget,true);
-    palm(c,u,l,nearTarget,a.open||carry||l[1]<-176,a.follow,a.relaxed);
+    if(farTarget)palm(c,u,sheet,r,farTarget,true);
+    palm(c,u,sheet,l,nearTarget,a.open||carry||l[1]<-176,a.follow,a.relaxed);
     c.restore();
     return a
   }

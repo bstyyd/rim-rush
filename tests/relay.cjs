@@ -190,3 +190,33 @@ test('a stalled spectator does not rewind when resuming on the same packet',()=>
  const v=link.watch(1790);
  assert.equal(v.s.frame,36);assert.deepEqual(v.fx,[])
 });
+
+test('ordered spectator bursts recover without rewinding or running far behind play',()=>{
+ const s=H.create(0,1,{target:99,timed:false}),host=new RoomSync.Host(1,0),bench=new RoomSync.Spectator(1,[0,1],0);
+ const q=[],jitter=[1,3,2,0,1,6,10,1,3,2,0,0];
+ let last=0,pauses=0,jumps=0,longest=0,run=0,late=0;
+ for(let t=1;t<=7200;t++){
+  const now=t*1000/60,a=CPU.cpu(s,0,1),b=CPU.cpu(s,1,1);
+  H.step(s,a,b);
+  const m=host.frame(s,0,a);
+  if(m&&(t%6===0||m.fx.length)){
+   // An ordered channel holds later packets behind each 250 ms interruption.
+   const delay=jitter[Math.floor(t/6)%jitter.length]+(t%450<=20?15:0);
+   q.push([t+delay,JSON.parse(JSON.stringify(RoomSync.compact(m)))])
+  }
+  while(q.length&&q[0][0]<=t)bench.receive(q.shift()[1],now);
+  const v=bench.watch(now);
+  if(t<=120)continue;
+  assert.ok(v);
+  const shown=v.s.frame+(v.to?v.k*(v.to.frame-v.s.frame):0);
+  assert.ok(shown>=last-1e-5&&shown<=t+1e-5);
+  if(last){
+   if(shown===last){pauses++;longest=Math.max(longest,++run)}else run=0;
+   if(shown-last>2.01)jumps++;
+   assert.ok(shown-last<=8)
+  }
+  late+=t-shown;last=shown
+ }
+ assert.ok(pauses<140&&longest<=9&&jumps<24,JSON.stringify({pauses,longest,jumps}));
+ assert.ok(late/7080<21,'mean playback delay must stay below 350 ms under repeated stalls')
+});

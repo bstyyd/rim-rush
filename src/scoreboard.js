@@ -47,8 +47,9 @@ const HUD=(()=>{
    text(number,i===4?floor(100-t)+'%':t>60?ceil(t/60):(ceil(t/6)*.1).toFixed(1))
   }else text(number,'')
  }
- let teams,left,right,clock,shot,slot,balls,rackInfo;
+ let teams,left,right,clock,shot,slot,balls,rackInfo,shownFrame;
  function init(s){
+  shownFrame=-1;
   game.dataset.mode=s.mode;flag(game,'lesson',false);
   const team=(p,i)=>'<div class="team '+(i?'right':'')+'"><img alt="" src="'+mediaUrl('h'+(roster[p.pick].source??p.pick))+'"><div>'+
    '<div class="who"><i>'+(Teams.active&&(Teams.bench||i!==seat)?i?'紫':'赤':i===seat?'我':linked?'好友':s.mode==='gym'?'陪练':'CPU')+'</i><b>'+roster[p.pick].title+'</b></div>'+
@@ -246,10 +247,20 @@ const HUD=(()=>{
   return ''
  }
  function update(s,age,lag){
-  const meter=Teams.bench?null:H.meter(s,seat);
-  updateTeams(s);if(!Teams.bench)updateActions(s,meter,age);
+  flag(game,'not-ready',countdown>0||paused||ended);
+  const stalled=linked&&lag>700&&!ended;
+  show(signal,stalled);
+  if(stalled)text(signal,'等待对方网络恢复…');
+  // In-between poses never change a confirmed scoreboard. Keep checking
+  // connection health even when the last bench snapshot is frozen.
+  if(Teams.bench){
+   if(s.frame!==shownFrame){updateTeams(s);shownFrame=s.frame}
+   return
+  }
+  const meter=H.meter(s,seat);
+  updateTeams(s);updateActions(s,meter,age);
   const me=s.p[seat];
-  const spark=!Teams.bench&&prefs.assist&&s.phase==='play'&&s.mode!=='rack'&&me.trait>0;
+  const spark=prefs.assist&&s.phase==='play'&&s.mode!=='rack'&&me.trait>0;
   show(perk,spark);
   if(spark)text(perk,'✦  '+roster[me.pick].passive);
   const result=s.release;
@@ -259,11 +270,7 @@ const HUD=(()=>{
   flag(hint,'perfect',timed&&result.perfect);
   const denied=prefs.assist&&s.mode==='duel'&&s.phase==='play'&&s.owner<0&&result&&result.side!==seat&&
    s.frame-result.frame<30&&result.shade>.19&&s.ball.mode==='flight';
-  text(hint,Teams.bench?'':timed?result.mark+' · '+result.space:denied?(result.shade>.49?'强干扰':'轻干扰')+' · 准备抢板':assist(s,meter));
-  flag(game,'not-ready',countdown>0||paused||ended);
-  const stalled=linked&&lag>700&&!ended;
-  show(signal,stalled);
-  if(stalled)text(signal,'等待对方网络恢复…')
+  text(hint,timed?result.mark+' · '+result.space:denied?(result.shade>.49?'强干扰':'轻干扰')+' · 准备抢板':assist(s,meter));
  }
  return {init,update,practiceLabel}
 })();

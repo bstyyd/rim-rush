@@ -60,13 +60,13 @@ function openLan(ip='127.0.0.1',port=38178){
   let room,id=0;
   socket.pulse=monitorPeer(socket);
   const timer=setTimeout(()=>socket.terminate(),5000);
-  function send(user,msg){
+  function send(user,msg,body){
    if(user?.readyState!==WebSocket.OPEN)return;
    const m=msg[1];
    if(user.bufferedAmount>12288&&msg[0]==='play'&&m?.t==='world'&&m.s?.winner===null&&
       m.cd!==1&&Array.isArray(m.fx)&&m.fx.every(e=>e?.type==='bounce'))return;
    if(user.bufferedAmount>512*1024)return user.terminate();
-   user.send(JSON.stringify(msg))
+   user.send(body??JSON.stringify(msg))
   }
   const fail=msg=>{send(socket,['error',msg]);socket.close()};
   const pair=(user,slot)=>send(user,['paired',room.code,room.size,slot,room.version]);
@@ -87,6 +87,12 @@ function openLan(ip='127.0.0.1',port=38178){
     if(kind!=='play'||!value||typeof value!=='object')return;
     const msg=['play',value,id];
     if(id)return send(room.host,msg);
+    if(Array.isArray(arg)){
+     if(arg.length>9||!arg.every(Number.isSafeInteger))return;
+     const body=JSON.stringify(msg);
+     for(const recipient of new Set(arg))send(room.guests.get(recipient),msg,body);
+     return
+    }
     if(arg!=null)return send(room.guests.get(arg),msg);
     for(const guest of room.guests.values())send(guest,msg);
     return

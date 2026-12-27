@@ -2,7 +2,7 @@
 // either side. Spectators only receive confirmed snapshots and never send inputs.
 globalThis.Teams=(()=>{
  'use strict';
- const revision = '3.4.0-e53138a926b2';
+ const revision = '3.5.0-203510023ab0';
  // An older open tab may have acquired a new service worker between
  // first paint and its first team invitation. Never mix the two builds.
  if(revision!==Rooms.revision)return {active:false,bench:false,stale:true};
@@ -182,13 +182,11 @@ globalThis.Teams=(()=>{
    seen=m.serial;room=m.room;display();return
   }
   if(!playing||ended||!link||m.t!=='world'||m.session!==session||!rulesEqual(m.s,matchRules))return;
-  const data=link.receive(m,performance.now());
-  if(!data)return;
-  const before=state;
-  state=data.s;countdown=Math.min(countdown,m.cd);
-  errors=bench?null:correct(before,state);previous=null;
-  for(const ev of data.fx)gameEvent(ev);
-  if(state.winner!==null)finish()
+  const now=performance.now();
+  if(bench){
+   const result=link.receive(m,now);
+   if(result)applyWorld({...result,cd:m.cd})
+  }else applyWorld(link.enqueue(m,now))
  }
  function begin(now){
   if(!isHost())return bench?new RoomSync.Spectator(session,choices,now):new RoomSync.Guest(session,choices,now,seat);
@@ -221,13 +219,21 @@ globalThis.Teams=(()=>{
   const msg=link.frame(state,countdown,local[0]);
   if(msg){
    const players=R.people(room);
-   for(const user of players){
-    if(!user.id)continue;
-    const i=active.findIndex(u=>u.id===user.id);
-    if(i<0&&msg.tick%6&&msg.s.winner===null&&msg.cd!==1&&!msg.fx.length)continue;
-    const ack=i<0?0:queues[i].ack,age=i<0?0:queues[i].age;
-    const host=i<0?{}:Controls.hold(local[1-i]);
-    conn.send({...msg,host,ack,age},user.id)
+   if(players.length>1){
+    const wire=RoomSync.compact(msg);
+    const watching=[];
+    for(const user of players){
+     if(!user.id)continue;
+     const i=active.findIndex(u=>u.id===user.id);
+     if(i<0){watching.push(user.id);continue}
+     conn.send({...wire,host:Controls.hold(local[1-i]),ack:queues[i].ack,age:queues[i].age},user.id);
+     if(!playing||!conn||room?.phase!=='playing')return
+    }
+    // Prioritize both players. A LAN host sends the shared bench
+    // snapshot once to the relay, never once per waiting guest.
+    if(watching.length&&(!(msg.tick%6)||msg.s.winner!==null||msg.cd===1||msg.fx.length)){
+     conn.send({...wire,host:{},ack:0,age:0},watching)
+    }
    }
   }
   if(playing&&!ended&&state.winner!==null)finish()

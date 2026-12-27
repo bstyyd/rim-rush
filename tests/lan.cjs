@@ -89,10 +89,52 @@ test('Teams bind players to sockets, enforce versions and isolate recipients',{t
  for(const [i,[reply]] of (await Promise.all(got)).entries()){
   assert.deepEqual(JSON.parse(reply),['play',i===2?{private:true}:{round:1},0])
  }
+ // Fan out a single bench packet, excluding both active guests.
+ const received=users.map(()=>[]);
+ users.forEach((u,i)=>u.on('message',body=>received[i].push(JSON.parse(body)[1]?.seq)));
+ const barrier=users.map(u=>new Promise(resolve=>u.on('message',body=>{if(JSON.parse(body)[1]?.seq===2)resolve()})));
+ send(host,'play',{seq:1},[1,1,4,5,6,7,8,9]);send(host,'play',{seq:2});
+ await Promise.all(barrier);
+ for(let i=0;i<users.length;i++)assert.deepEqual(received[i],i===1||i===2?[2]:[1,2]);
  next=once(host,'message');send(host,'lock',true);users[5].close();
  assert.deepEqual(JSON.parse((await next)[0]),['part',6]);
  const [,busy]=await create(url,['join',code,'release-a']);assert.match(busy[1],/已开始/);
  next=once(host,'message');send(host,'lock',false);send(users[0],'play',{ok:1});await next;
  const [u,last]=await create(url,['join',code,'release-a']);assert.equal(last[3],10);
  const stopped=once(u,'close');host.close();await stopped
+});
+
+test('a live team survives directory retries and lets suspended timers catch up before evicting',()=>{
+ const {EventEmitter}=require('node:events');
+ const timers=new Set(),sent=[],parts=[];
+ let peer,beat,now=0,retries=0,code;
+ class Peer extends EventEmitter{
+  constructor(){super();peer=this}
+  reconnect(){retries++;throw Error('directory offline')}
+  destroy(){this.destroyed=true}
+ }
+ const window={Peer,RTCPeerConnection:true,addEventListener(){},removeEventListener(){}};
+ require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../src/rooms.js'),'utf8'),{
+  window,Peer,document:{documentElement:{hasAttribute:()=>false}},crypto:require('node:crypto').webcrypto,
+  performance:{now:()=>now},queueMicrotask:f=>f(),setInterval:f=>{beat=f},clearInterval(){},
+  setTimeout:f=>{timers.add(f);return f},clearTimeout:f=>timers.delete(f)
+ });
+ const room=window.Rooms.open({size:5,onOpen:n=>code=n,onPart:id=>parts.push(id)});
+ peer.emit('open');
+ const c=Object.assign(new EventEmitter(),{label:'rimrush-game-v2',open:true,send:m=>sent.push(m[0])});
+ peer.emit('connection',c);c.emit('data',['hello',code,window.Rooms.revision]);
+ assert.equal(sent.pop(),'welcome');
+ peer.disconnected=true;peer.emit('disconnected');
+ for(let i=0;i<5;i++){
+  assert.equal(timers.size,1);
+  const [retry]=timers;timers.delete(retry);retry()
+ }
+ assert.equal(retries,5);assert.ok(room.send({t:'world'},[1]));
+ peer.disconnected=false;peer.emit('open');assert.equal(timers.size,0);
+ now=22000;beat();assert.equal(sent.pop(),'keep');assert.deepEqual(parts,[]);
+ c.emit('data',['keep']);
+ for(let i=0;i<7;i++){now+=2000;beat()}
+ assert.deepEqual(parts,[]);
+ now+=2000;beat();assert.deepEqual(parts,[1]);
+ room.close();assert.ok(peer.destroyed)
 });

@@ -111,7 +111,7 @@ test('39 real matches, every serialized world and final stat across a jittering 
    Hoops.step(s,a,h.next(t*STEP));
    const message=h.frame(s,0,a);
    if(message){
-    const json=JSON.stringify(message);
+    const json=JSON.stringify(RoomSync.compact(message));
     maxPacket=Math.max(maxPacket,Buffer.byteLength(json));
     next=Math.max(t+1+lag,next);
     outbound.push({packet:JSON.parse(json),at:next});total++
@@ -157,4 +157,72 @@ test('Coalescing a delayed burst retains the initial quick-tap edges',()=>{
  const v=h.next(30);
  assert.equal(v.tap,1);assert.equal(v.up.shoot,.5);assert.equal(v.x,1);
  assert.equal(h.next(40).tap,undefined)
+});
+
+test('compact snapshots survive skipped packets and preserve every gameplay value',()=>{
+ const s=Hoops.create(0,1,{target:99,timed:false}),h=new Host(1,0),g=new Guest(1,[0,1],0);
+ let bytes=0,raw=0,n=0;
+ for(let i=1;i<=2400;i++){
+  const input=CPU.cpu(s,0,1);
+  Hoops.step(s,input,CPU.cpu(s,1,1));
+  const m=h.frame(s,0,input);if(!m)continue;
+  const packet=wire(RoomSync.compact(m));
+  bytes+=Buffer.byteLength(JSON.stringify(packet));raw+=Buffer.byteLength(JSON.stringify(m));
+  const restored=RoomSync.expand(packet),reference=wire(m);
+  // The unused next-inbound slot is null on the wire before the first check.
+  reference.s.next??=null;
+  assert.deepEqual(restored,reference);
+  if(++n%5===0)continue;
+  assert.ok(g.receive(packet,i*STEP));assert.equal(g.origin.frame,i);
+  assert.deepEqual(g.origin.stats,s.stats);
+  const broken=wire(packet);broken.tick++;broken.s.data[16][0]=Number.MAX_SAFE_INTEGER;
+  assert.equal(g.receive(broken,i*STEP+2),null);assert.equal(g.tick,i)
+ }
+ assert.ok(n>350);assert.ok(bytes<raw*.76,{bytes,raw})
+});
+
+test('a burst validates each world and replays pending controls only once per display frame',()=>{
+ const s=Hoops.create(),g=new Guest(2,[0,1],0),h=new Host(2,0);
+ for(let i=0;i<8;i++)g.input({x:-1},false);
+ let runs=0,fx=[];
+ const replay=g.advance.bind(g);g.advance=input=>{runs++;replay(input)};
+ for(let i=1;i<=18;i++){
+  Hoops.step(s,{x:.35});
+  const m=h.frame(s,0,{});if(!m)continue;
+  m.fx=[{type:'special',side:0,x:0,y:0,z:0,n:i}];fx.push(i);
+  const sent=wire(RoomSync.compact(m));
+  assert.equal(g.enqueue(sent,299),null);
+  assert.equal(g.enqueue(sent,300),null)
+ }
+ assert.equal(runs,0);
+ const shown=g.flush();
+ assert.equal(runs,8);assert.equal(g.origin.frame,18);
+ assert.deepEqual(shown.fx.map(e=>e.n),fx);assert.equal(g.flush(),null);
+ s.winner=0;s.phase='over';const last=h.frame(s,0,{});
+ assert.equal(g.enqueue(wire(RoomSync.compact(last)),301).s.winner,0);
+ assert.equal(g.flush(),null);assert.equal(runs,8)
+});
+
+test('thumb drift is bounded while turns, stops, sprint and exact shot edges transmit immediately',()=>{
+ const g=new Guest(2,[0,1],0);
+ let count=0;
+ for(let i=0;i<90;i++)if(g.sample({x:.9+.01*Math.sin(i),y:.25},false))count++;
+ assert.equal(count,30);
+ for(const sample of [{x:.9,y:-.001},{x:0,y:0},{x:1,y:0},{x:1,y:0,sprint:true},
+  {x:1,y:0,sprint:true,tap:1,shoot:true},{x:1,y:0,sprint:true,up:{shoot:23.42}}]){
+  assert.deepEqual(g.sample(sample,false).data,sample)
+ }
+});
+
+test('painting at display divisors stays even and resumes without catch-up bursts',()=>{
+ for(const [screen,target] of [[60,60],[60,30],[90,45],[120,40],[120,60],[120,30],[90,60]]){
+  const clock=new Controls.DisplayClock(),ticks=[];
+  for(let t=0;t<screen*12;t++){
+   if(clock.take(Math.round(t*10000/screen)/10,target))ticks.push(t)
+  }
+  assert.equal(ticks.length,target*12);
+  for(let i=1;i<ticks.length;i++)assert.ok(Math.abs(ticks[i]-ticks[i-1]-screen/target)<1);
+  assert.ok(clock.take(14000,target));assert.ok(!clock.take(14002,target));
+  assert.ok(clock.take(14004,15));assert.ok(clock.take(14006,target))
+ }
 });
